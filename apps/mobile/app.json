@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Karma",
+    "slug": "karma",
+    "scheme": "karma",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "plugins": [
+      "expo-web-browser"
+    ]
+  }
+}

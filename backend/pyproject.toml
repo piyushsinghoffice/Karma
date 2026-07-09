@@ -1,0 +1,47 @@
+[tool.poetry]
+name = "karma-backend"
+version = "0.1.0"
+description = "Karma civic accountability platform backend"
+authors = ["Karma Contributors"]
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.12"
+django = "^5.1.0"
+djangorestframework = "^3.15.2"
+drf-spectacular = "^0.27.2"
+django-filter = "^24.3"
+django-cors-headers = "^4.4.0"
+psycopg = {version = "^3.2.1", extras = ["binary"]}
+dj-database-url = "^2.2.0"
+django-allauth = "0.61.1"
+dj-rest-auth = {version = "^6.0.0", extras = ["with-social"]}
+django-storages = "^1.14.4"
+boto3 = "^1.35.10"
+redis = "^5.0.8"
+dramatiq = "^1.17.0"
+django-prometheus = "^2.3.1"
+opentelemetry-api = "^1.27.0"
+opentelemetry-sdk = "^1.27.0"
+opentelemetry-instrumentation-django = "^0.48b0"
+opentelemetry-exporter-otlp = "^1.27.0"
+pillow = "^10.4.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3.2"
+pytest-django = "^4.8.0"
+factory-boy = "^3.3.1"
+model-bakery = "^1.19.5"
+ruff = "^0.6.3"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "core.settings"
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[build-system]
+requires = ["poetry-core>=1.9.0"]
+build-backend = "poetry.core.masonry.api"

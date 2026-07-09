@@ -1,0 +1,117 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: karma
+      POSTGRES_USER: karma
+      POSTGRES_PASSWORD: karma
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  createbucket:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until (/usr/bin/mc alias set local http://minio:9000 minioadmin minioadmin) do echo 'waiting for minio'; sleep 2; done;
+      /usr/bin/mc mb -p local/karma-media || true;
+      /usr/bin/mc anonymous set download local/karma-media;
+      exit 0;
+      "
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    env_file:
+      - .env.example
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    working_dir: /app/backend
+    volumes:
+      - ./backend:/app/backend
+    depends_on:
+      - db
+      - redis
+      - minio
+      - createbucket
+    ports:
+      - "8000:8000"
+
+  dramatiq:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    env_file:
+      - .env.example
+    command: dramatiq core.dramatiq_app
+    working_dir: /app/backend
+    volumes:
+      - ./backend:/app/backend
+    depends_on:
+      - redis
+      - db
+
+  mobile:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/mobile.Dockerfile
+    working_dir: /app/apps/mobile
+    command: sh -c "CI=1 npm run start"
+    volumes:
+      - ./apps/mobile:/app/apps/mobile
+      - mobile_node_modules:/app/apps/mobile/node_modules
+    environment:
+      EXPO_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+    ports:
+      - "8081:8081"
+
+  prometheus:
+    image: prom/prometheus:v3.4.2
+    volumes:
+      - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+      - loki
+
+  loki:
+    image: grafana/loki:3.1.1
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./infrastructure/observability/loki-config.yml:/etc/loki/local-config.yaml:ro
+    ports:
+      - "3100:3100"
+
+volumes:
+  postgres_data:
+  minio_data:
+  mobile_node_modules:
