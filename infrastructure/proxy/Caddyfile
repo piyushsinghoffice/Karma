@@ -1,0 +1,12 @@
+{$KARMA_DOMAIN} {
+  encode gzip zstd
+
+  reverse_proxy /api/* backend:8000
+  reverse_proxy /admin/* backend:8000
+
+  header {
+    X-Content-Type-Options "nosniff"
+    Referrer-Policy "same-origin"
+    X-Frame-Options "DENY"
+  }
+}

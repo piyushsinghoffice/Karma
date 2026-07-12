@@ -23,6 +23,7 @@ from apps.reputation.views import ReputationProfileView
 from apps.representatives.views import RepresentativeViewSet
 from apps.verification.views import IssueVerificationViewSet
 from apps.votes.views import IssueVoteViewSet
+from core.views import HealthCheckView, PasswordResetRedirectView
 
 router = DefaultRouter()
 router.register("issues", IssueViewSet, basename="issue")
@@ -39,6 +40,12 @@ router.register("notifications", NotificationViewSet, basename="notification")
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("django_prometheus.urls")),
+    path("api/health/", HealthCheckView.as_view(), name="health-check"),
+    path(
+        "auth/password/reset/confirm/<uidb64>/<token>/",
+        PasswordResetRedirectView.as_view(),
+        name="password_reset_confirm",
+    ),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/v1/auth/login/", ThrottledLoginView.as_view(), name="rest_login"),

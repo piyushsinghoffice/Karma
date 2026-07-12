@@ -134,6 +134,9 @@ export function ProfileScreen({ navigation }: any) {
           <Pressable style={styles.signOutButton} onPress={() => logoutMutation.mutate()}>
             <Text style={styles.signOutText}>{logoutMutation.isPending ? "Signing out..." : "Sign out"}</Text>
           </Pressable>
+          <Pressable style={styles.changePasswordButton} onPress={() => navigation.navigate("ChangePassword")}>
+            <Text style={styles.changePasswordText}>Change password</Text>
+          </Pressable>
         </>
       ) : (
         <View style={styles.card}>
@@ -182,6 +185,20 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontWeight: "600",
     color: colors.white,
+  },
+  changePasswordButton: {
+    marginTop: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.slate300,
+    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+  },
+  changePasswordText: {
+    textAlign: "center",
+    fontWeight: "600",
+    color: colors.ink,
   },
   listRow: {
     borderTopWidth: 1,

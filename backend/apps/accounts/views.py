@@ -1,8 +1,13 @@
+import os
+
 from django.conf import settings
+from django.db import transaction
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 from dj_rest_auth.views import LoginView
 from dj_rest_auth.registration.views import RegisterView
 from dj_rest_auth.registration.views import SocialLoginView
+from rest_framework import serializers, status
+from rest_framework.authtoken.models import Token
 from rest_framework.generics import RetrieveAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -10,6 +15,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.serializers import AuthProviderSerializer, ProviderSocialLoginSerializer, UserSerializer
+from apps.accounts.models import User
 
 
 class MeView(RetrieveAPIView):
@@ -51,18 +57,41 @@ class AuthProvidersView(APIView):
         return Response({"providers": serializer.data})
 
 
-class GoogleMobileLoginView(SocialLoginView):
+class GoogleMobileLoginView(APIView):
     permission_classes = [AllowAny]
-    serializer_class = ProviderSocialLoginSerializer
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
 
-    def dispatch(self, request, *args, **kwargs):
-        from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
+    class InputSerializer(serializers.Serializer):
+        id_token = serializers.CharField()
 
-        self.adapter_class = GoogleOAuth2Adapter
-        self.client_class = OAuth2Client
-        return super().dispatch(request, *args, **kwargs)
+    def post(self, request, *args, **kwargs):
+        serializer = self.InputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            payload = verify_google_identity_token(serializer.validated_data["id_token"])
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        email = payload.get("email", "").strip().lower()
+        if not email:
+            return Response({"detail": "Google did not return an email address."}, status=status.HTTP_400_BAD_REQUEST)
+        if payload.get("email_verified") is not True:
+            return Response({"detail": "Google email address is not verified."}, status=status.HTTP_400_BAD_REQUEST)
+
+        full_name = payload.get("name") or email.split("@", 1)[0]
+        with transaction.atomic():
+            user, created = User.objects.get_or_create(email=email, defaults={"full_name": full_name})
+            if created:
+                user.set_unusable_password()
+                user.save(update_fields=["password"])
+            elif not user.full_name and full_name:
+                user.full_name = full_name
+                user.save(update_fields=["full_name", "updated_at"])
+            token, _ = Token.objects.get_or_create(user=user)
+
+        return Response({"key": token.key})
 
 
 class FacebookMobileLoginView(SocialLoginView):
@@ -108,6 +137,8 @@ class ThrottledRegisterView(RegisterView):
 def _social_provider_enabled(provider_name: str) -> bool:
     provider = settings.SOCIALACCOUNT_PROVIDERS.get(provider_name, {})
     app = provider.get("APP", {})
+    if provider_name == "google":
+        return bool(_google_client_ids())
     return bool(app.get("client_id") and app.get("secret"))
 
 
@@ -115,15 +146,63 @@ def _provider_payload(provider_name: str, *, label: str, authorize_url: str, sco
     provider = settings.SOCIALACCOUNT_PROVIDERS.get(provider_name, {})
     app = provider.get("APP", {})
     enabled = _social_provider_enabled(provider_name)
+    google_ids = _google_client_ids() if provider_name == "google" else {}
     return {
         "key": provider_name,
         "label": label,
         "kind": "social",
         "enabled": enabled,
-        "client_id": app.get("client_id", "") if enabled else "",
+        "configuration_hint": "" if enabled else _provider_configuration_hint(provider_name),
+        "client_id": google_ids.get("web", app.get("client_id", "")) if enabled else "",
+        "ios_client_id": google_ids.get("ios", "") if enabled else "",
+        "android_client_id": google_ids.get("android", "") if enabled else "",
+        "web_client_id": google_ids.get("web", "") if enabled else "",
         "authorize_url": authorize_url if enabled else "",
         "scopes": scopes if enabled else [],
         "response_type": "code",
         "exchange_path": f"/auth/social/{provider_name}/",
         "use_pkce": True,
     }
+
+
+def _provider_configuration_hint(provider_name: str) -> str:
+    hints = {
+        "google": "Set GOOGLE_IOS_CLIENT_ID, GOOGLE_ANDROID_CLIENT_ID, or GOOGLE_WEB_CLIENT_ID in the backend environment.",
+        "facebook": "Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET in the backend environment.",
+        "apple": "Set APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, and APPLE_PRIVATE_KEY in the backend environment.",
+    }
+    return hints.get(provider_name, "")
+
+
+def _google_client_ids() -> dict[str, str]:
+    return {
+        "ios": os_value("GOOGLE_IOS_CLIENT_ID"),
+        "android": os_value("GOOGLE_ANDROID_CLIENT_ID"),
+        "web": os_value("GOOGLE_WEB_CLIENT_ID") or os_value("GOOGLE_CLIENT_ID"),
+    }
+
+
+def _google_audiences() -> list[str]:
+    return [client_id for client_id in _google_client_ids().values() if client_id]
+
+
+def os_value(name: str) -> str:
+    return os.getenv(name, "")
+
+
+def verify_google_identity_token(token: str) -> dict:
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token as google_id_token
+
+    audiences = _google_audiences()
+    if not audiences:
+        raise ValueError("Google authentication is not configured.")
+
+    request = google_requests.Request()
+    last_error: Exception | None = None
+    for audience in audiences:
+        try:
+            return google_id_token.verify_oauth2_token(token, request, audience)
+        except ValueError as exc:
+            last_error = exc
+    raise ValueError("Invalid Google identity token.") from last_error

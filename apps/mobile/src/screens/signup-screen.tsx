@@ -15,6 +15,7 @@ export function SignupScreen({ navigation }: any) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [providerError, setProviderError] = useState("");
   const [providers, setProviders] = useState<AuthProvider[]>([
     { key: "classic", label: "Email and Password", kind: "classic", enabled: true },
     { key: "google", label: "Google", kind: "social", enabled: false },
@@ -22,8 +23,17 @@ export function SignupScreen({ navigation }: any) {
     { key: "apple", label: "Apple", kind: "social", enabled: false },
   ]);
 
+  async function loadProviders() {
+    setProviderError("");
+    try {
+      setProviders(await fetchAuthProviders());
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "Could not load sign up providers.");
+    }
+  }
+
   useEffect(() => {
-    fetchAuthProviders().then(setProviders).catch(() => undefined);
+    loadProviders();
   }, []);
 
   const socialProviders = providers.filter((provider) => provider.kind === "social");
@@ -108,6 +118,12 @@ export function SignupScreen({ navigation }: any) {
           </Text>
         </Pressable>
         <Text style={styles.sectionLabel}>Social sign up</Text>
+        {providerError ? (
+          <Pressable style={styles.providerError} onPress={loadProviders}>
+            <Text style={styles.providerErrorText}>{providerError}</Text>
+            <Text style={styles.providerErrorAction}>Tap to retry</Text>
+          </Pressable>
+        ) : null}
         {socialProviders.map((provider) => (
           <AuthProviderButton key={provider.key} provider={provider} mode="signup" onPress={handleSocialPress} />
         ))}
@@ -157,5 +173,21 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     textAlign: "center",
     color: colors.slate600,
+  },
+  providerError: {
+    marginBottom: 12,
+    borderRadius: 16,
+    backgroundColor: colors.paper,
+    padding: 14,
+  },
+  providerErrorText: {
+    textAlign: "center",
+    color: colors.slate600,
+  },
+  providerErrorAction: {
+    marginTop: 6,
+    textAlign: "center",
+    fontWeight: "700",
+    color: colors.civic,
   },
 });

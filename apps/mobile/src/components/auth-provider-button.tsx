@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Platform, Pressable, StyleSheet, Text } from "react-native";
 
 import { colors } from "@/theme";
 import type { AuthProvider } from "@/types";
@@ -15,19 +15,46 @@ const verbByMode = {
 } as const;
 
 export function AuthProviderButton({ provider, mode, onPress }: AuthProviderButtonProps) {
+  const deviceEnabled = isProviderEnabledForDevice(provider);
+
   return (
     <Pressable
       accessibilityRole="button"
-      disabled={!provider.enabled}
+      disabled={!deviceEnabled}
       onPress={() => onPress(provider)}
-      style={[styles.button, provider.enabled ? styles.buttonEnabled : styles.buttonDisabled]}
+      style={[styles.button, deviceEnabled ? styles.buttonEnabled : styles.buttonDisabled]}
     >
-      <Text style={[styles.label, !provider.enabled ? styles.labelDisabled : null]}>
+      <Text style={[styles.label, !deviceEnabled ? styles.labelDisabled : null]}>
         {verbByMode[mode]} {provider.label}
       </Text>
-      {!provider.enabled ? <Text style={styles.helper}>Not configured yet</Text> : null}
+      {!deviceEnabled ? (
+        <Text style={styles.helper}>{disabledReason(provider)}</Text>
+      ) : null}
     </Pressable>
   );
+}
+
+function isProviderEnabledForDevice(provider: AuthProvider) {
+  if (!provider.enabled) {
+    return false;
+  }
+  if (provider.key === "google" && Platform.OS === "ios") {
+    return Boolean(provider.ios_client_id);
+  }
+  if (provider.key === "google" && Platform.OS === "android") {
+    return Boolean(provider.android_client_id);
+  }
+  return true;
+}
+
+function disabledReason(provider: AuthProvider) {
+  if (provider.key === "google" && Platform.OS === "ios") {
+    return "Set GOOGLE_IOS_CLIENT_ID for iOS.";
+  }
+  if (provider.key === "google" && Platform.OS === "android") {
+    return "Set GOOGLE_ANDROID_CLIENT_ID for Android.";
+  }
+  return provider.configuration_hint || "Not configured yet";
 }
 
 const styles = StyleSheet.create({

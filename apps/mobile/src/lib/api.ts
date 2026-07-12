@@ -64,7 +64,7 @@ export async function fetchAuthProviders(): Promise<AuthProvider[]> {
 
 export async function loginWithSocial(
   providerKey: "google" | "facebook" | "apple",
-  input: { code: string; callback_url: string },
+  input: { code?: string; callback_url?: string; id_token?: string },
 ): Promise<string> {
   const payload = await postJson<AuthTokenPayload>(`/auth/social/${providerKey}/`, input);
   const token = payload.key ?? payload.token;
@@ -130,6 +130,37 @@ export async function fetchCurrentUser(token: string): Promise<UserProfile> {
 
 export async function logout(token: string): Promise<void> {
   await postJson<Record<string, never>>("/auth/logout/", {}, token);
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await postJson<Record<string, never>>("/auth/password/reset/", { email });
+}
+
+export async function changePassword(
+  token: string,
+  oldPassword: string,
+  newPassword1: string,
+  newPassword2: string,
+): Promise<void> {
+  await postJson<Record<string, never>>(
+    "/auth/password/change/",
+    { old_password: oldPassword, new_password1: newPassword1, new_password2: newPassword2 },
+    token,
+  );
+}
+
+export async function confirmPasswordReset(
+  uid: string,
+  token: string,
+  newPassword1: string,
+  newPassword2: string,
+): Promise<void> {
+  await postJson<Record<string, never>>("/auth/password/reset/confirm/", {
+    uid,
+    token,
+    new_password1: newPassword1,
+    new_password2: newPassword2,
+  });
 }
 
 export async function fetchNotifications(token: string): Promise<{ count: number; results: AppNotification[] }> {

@@ -30,6 +30,8 @@ Backend:
 
 Mobile development note:
 
+- Karma mobile follows Expo's documented setup and should be run with a Node.js LTS release.
+- From `apps/mobile`, use your active LTS Node version before `npm start`.
 - If you are using Expo Go on a physical device, `localhost` will not reach the backend on your Mac.
 - Set `apps/mobile/.env.local` to your Mac's LAN IP, for example `http://192.168.1.3:8000/api/v1`, then restart Expo with cache clear.
 
@@ -38,12 +40,21 @@ API abuse controls:
 - Authentication, issue creation, comments, votes, verification, resolution, reopen, and moderation endpoints are rate-limited with DRF scoped throttles.
 - Override the default limits through `THROTTLE_*` environment variables in your local or production env file.
 
+Production deployment:
+
+- Use [.env.production.example](/Users/piyushsingh/Documents/Github/Karma/.env.production.example) as the starting point for non-debug deployments.
+- Reverse-proxy and HTTPS guidance lives in [docs/deployment.md](/Users/piyushsingh/Documents/Github/Karma/docs/deployment.md).
+- Compose-based operator workflows, backups, and restore procedures live in [docs/operations.md](/Users/piyushsingh/Documents/Github/Karma/docs/operations.md).
+- VPS and HTTPS entry options live in [docs/vps-deployment.md](/Users/piyushsingh/Documents/Github/Karma/docs/vps-deployment.md).
+- Google sign-up and sign-in setup lives in [docs/google-auth.md](/Users/piyushsingh/Documents/Github/Karma/docs/google-auth.md).
+
 Infrastructure:
 
 - MinIO console: `http://localhost:9001`
 - Prometheus: `http://localhost:9090`
 - Grafana: `http://localhost:3001`
 - Loki: `http://localhost:3100`
+- Health endpoint: `http://localhost:8000/api/health/`
 
 ## Development seed data
 

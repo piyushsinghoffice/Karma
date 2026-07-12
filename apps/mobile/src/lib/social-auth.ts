@@ -1,12 +1,22 @@
 import * as AuthSession from "expo-auth-session";
+import * as Application from "expo-application";
+import { AccessTokenRequest } from "expo-auth-session/build/TokenRequest";
+import { Platform } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 
-import { ApiError, fetchCurrentUser, loginWithSocial } from "@/lib/api";
+import { APP_SCHEME, ApiError, fetchCurrentUser, loginWithSocial } from "@/lib/api";
 import type { AuthProvider, UserProfile } from "@/types";
 
 WebBrowser.maybeCompleteAuthSession();
 
 type SocialProviderKey = "google" | "facebook" | "apple";
+
+const googleDiscovery = {
+  authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+  tokenEndpoint: "https://oauth2.googleapis.com/token",
+  revocationEndpoint: "https://oauth2.googleapis.com/revoke",
+  userInfoEndpoint: "https://openidconnect.googleapis.com/v1/userinfo",
+};
 
 export async function authenticateWithSocialProvider(
   provider: AuthProvider,
@@ -15,18 +25,21 @@ export async function authenticateWithSocialProvider(
     throw new ApiError(`${provider.label} is not configured on the backend.`, 400);
   }
 
-  if (
-    provider.kind !== "social" ||
-    !provider.client_id ||
-    !provider.authorize_url ||
-    !provider.exchange_path
-  ) {
+  if (provider.kind !== "social") {
     throw new ApiError(`${provider.label} is missing OAuth configuration.`, 400);
   }
 
   const providerKey = provider.key as SocialProviderKey;
+  if (providerKey === "google") {
+    return authenticateWithGoogle(provider);
+  }
+
+  if (!provider.client_id || !provider.authorize_url || !provider.exchange_path) {
+    throw new ApiError(`${provider.label} is missing OAuth configuration.`, 400);
+  }
+
   const redirectUri = AuthSession.makeRedirectUri({
-    scheme: "karma",
+    scheme: APP_SCHEME,
     path: `auth/${provider.key}`,
   });
 
@@ -58,4 +71,95 @@ export async function authenticateWithSocialProvider(
   });
   const user = await fetchCurrentUser(token);
   return { token, user };
+}
+
+async function authenticateWithGoogle(provider: AuthProvider): Promise<{ token: string; user: UserProfile }> {
+  const clientId = selectGoogleClientId(provider);
+  if (!clientId) {
+    throw new ApiError("Google is missing a client ID for this platform.", 400);
+  }
+
+  const redirectUri = getGoogleRedirectUri(provider);
+
+  const request = new AuthSession.AuthRequest({
+    clientId,
+    redirectUri,
+    responseType: AuthSession.ResponseType.Code,
+    scopes: ["openid", "profile", "email"],
+    usePKCE: true,
+  });
+
+  const result = await request.promptAsync(googleDiscovery);
+  if (result.type === "error") {
+    throw new ApiError(formatAuthSessionError("Google", result), 400);
+  }
+  if (result.type !== "success") {
+    throw new ApiError("Google sign in was cancelled.", 400);
+  }
+  if (!result.params.code) {
+    throw new ApiError("Google did not return an authorization code.", 400);
+  }
+
+  const tokenResponse = await new AccessTokenRequest({
+    clientId,
+    redirectUri,
+    scopes: ["openid", "profile", "email"],
+    code: result.params.code,
+    extraParams: {
+      code_verifier: request.codeVerifier ?? "",
+    },
+  }).performAsync(googleDiscovery);
+
+  if (!tokenResponse.idToken) {
+    throw new ApiError("Google did not return an identity token.", 400);
+  }
+
+  const token = await loginWithSocial("google", { id_token: tokenResponse.idToken });
+  const user = await fetchCurrentUser(token);
+  return { token, user };
+}
+
+function selectGoogleClientId(provider: AuthProvider): string {
+  if (Platform.OS === "ios") {
+    return provider.ios_client_id || "";
+  }
+  if (Platform.OS === "android") {
+    return provider.android_client_id || "";
+  }
+  return provider.web_client_id || provider.client_id || "";
+}
+
+function getGoogleRedirectUri(provider: AuthProvider): string {
+  if (Platform.OS === "ios") {
+    const reversedClientId = reverseGoogleIosClientId(provider.ios_client_id);
+    if (reversedClientId) {
+      return `${reversedClientId}:/oauthredirect`;
+    }
+  }
+  if (Platform.OS === "web") {
+    return AuthSession.makeRedirectUri({
+      scheme: APP_SCHEME,
+      path: "auth/google",
+    });
+  }
+  return `${Application.applicationId ?? APP_SCHEME}:/oauthredirect`;
+}
+
+function reverseGoogleIosClientId(clientId?: string): string {
+  const suffix = ".apps.googleusercontent.com";
+  if (!clientId?.endsWith(suffix)) {
+    return "";
+  }
+  return `com.googleusercontent.apps.${clientId.slice(0, -suffix.length)}`;
+}
+
+type AuthSessionErrorResult = {
+  params: Record<string, string>;
+  error?: { code?: string; message?: string } | null;
+};
+
+function formatAuthSessionError(providerName: string, result: AuthSessionErrorResult) {
+  const error = result.params.error || result.error?.code || "authorization_error";
+  const description = result.params.error_description || result.error?.message || "No error description returned.";
+  return `${providerName} sign in failed: ${error}. ${description}`;
 }

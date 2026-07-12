@@ -34,7 +34,11 @@ export type AuthProvider = {
   label: string;
   kind: "classic" | "social";
   enabled: boolean;
+  configuration_hint?: string;
   client_id?: string;
+  ios_client_id?: string;
+  android_client_id?: string;
+  web_client_id?: string;
   authorize_url?: string;
   scopes?: string[];
   response_type?: string;

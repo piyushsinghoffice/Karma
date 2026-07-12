@@ -11,6 +11,8 @@ import {
 
 import { colors } from "@/theme";
 import { ConstituencyDetailsScreen } from "@/screens/constituency-details-screen";
+import { ChangePasswordScreen } from "@/screens/change-password-screen";
+import { ForgotPasswordScreen } from "@/screens/forgot-password-screen";
 import { HomeScreen } from "@/screens/home-screen";
 import { InsightsScreen } from "@/screens/insights-screen";
 import { IssueDetailsScreen } from "@/screens/issue-details-screen";
@@ -22,6 +24,7 @@ import { ReportIssueScreen } from "@/screens/report-issue-screen";
 import { RepresentativeDetailsScreen } from "@/screens/representative-details-screen";
 import { SignupScreen } from "@/screens/signup-screen";
 import { SplashScreen } from "@/screens/splash-screen";
+import { ResetPasswordConfirmScreen } from "@/screens/reset-password-confirm-screen";
 
 export type MainTabParamList = {
   Home: undefined;
@@ -34,6 +37,9 @@ export type RootStackParamList = {
   Splash: undefined;
   Login: undefined;
   Signup: undefined;
+  ForgotPassword: undefined;
+  ChangePassword: undefined;
+  ResetPasswordConfirm: { uid: string; token: string };
   Main: NavigatorScreenParams<MainTabParamList>;
   Report: undefined;
   IssueDetails: { issueId: number };
@@ -89,6 +95,9 @@ export function RootNavigator() {
       <Stack.Screen name="Main" component={MainTabs} />
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="Signup" component={SignupScreen} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+      <Stack.Screen name="ResetPasswordConfirm" component={ResetPasswordConfirmScreen} />
       <Stack.Screen name="Report" component={ReportIssueScreen} />
       <Stack.Screen name="IssueDetails" component={IssueDetailsScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
