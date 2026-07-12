@@ -43,9 +43,15 @@ const googleIosClientId =
   process.env.GOOGLE_IOS_CLIENT_ID ||
   mobileEnv.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ||
   rootEnv.GOOGLE_IOS_CLIENT_ID;
+const facebookAppId =
+  process.env.EXPO_PUBLIC_FACEBOOK_APP_ID ||
+  process.env.FACEBOOK_APP_ID ||
+  mobileEnv.EXPO_PUBLIC_FACEBOOK_APP_ID ||
+  rootEnv.FACEBOOK_APP_ID;
 const googleIosScheme = reverseGoogleIosClientId(googleIosClientId);
+const facebookScheme = facebookAppId ? `fb${facebookAppId}` : "";
 const baseScheme = mobileEnv.EXPO_PUBLIC_APP_SCHEME || process.env.EXPO_PUBLIC_APP_SCHEME || appJson.expo.scheme;
-const schemes = [baseScheme, googleIosScheme].filter(Boolean);
+const schemes = [baseScheme, googleIosScheme, facebookScheme].filter(Boolean);
 
 module.exports = {
   ...appJson.expo,

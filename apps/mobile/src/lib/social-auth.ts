@@ -18,6 +18,10 @@ const googleDiscovery = {
   userInfoEndpoint: "https://openidconnect.googleapis.com/v1/userinfo",
 };
 
+const facebookDiscovery = {
+  authorizationEndpoint: "https://www.facebook.com/v19.0/dialog/oauth",
+};
+
 export async function authenticateWithSocialProvider(
   provider: AuthProvider,
 ): Promise<{ token: string; user: UserProfile }> {
@@ -32,6 +36,9 @@ export async function authenticateWithSocialProvider(
   const providerKey = provider.key as SocialProviderKey;
   if (providerKey === "google") {
     return authenticateWithGoogle(provider);
+  }
+  if (providerKey === "facebook") {
+    return authenticateWithFacebook(provider);
   }
 
   if (!provider.client_id || !provider.authorize_url || !provider.exchange_path) {
@@ -119,6 +126,38 @@ async function authenticateWithGoogle(provider: AuthProvider): Promise<{ token: 
   return { token, user };
 }
 
+async function authenticateWithFacebook(provider: AuthProvider): Promise<{ token: string; user: UserProfile }> {
+  if (!provider.client_id) {
+    throw new ApiError("Facebook is missing an app ID.", 400);
+  }
+
+  const redirectUri = getFacebookRedirectUri(provider);
+  const request = new AuthSession.AuthRequest({
+    clientId: provider.client_id,
+    redirectUri,
+    responseType: AuthSession.ResponseType.Token,
+    scopes: provider.scopes ?? ["email", "public_profile"],
+    usePKCE: false,
+  });
+
+  const result = await request.promptAsync(facebookDiscovery);
+  if (result.type === "error") {
+    throw new ApiError(formatAuthSessionError("Facebook", result), 400);
+  }
+  if (result.type !== "success") {
+    throw new ApiError("Facebook sign in was cancelled.", 400);
+  }
+
+  const accessToken = result.authentication?.accessToken || result.params.access_token;
+  if (!accessToken) {
+    throw new ApiError("Facebook did not return an access token.", 400);
+  }
+
+  const token = await loginWithSocial("facebook", { access_token: accessToken });
+  const user = await fetchCurrentUser(token);
+  return { token, user };
+}
+
 function selectGoogleClientId(provider: AuthProvider): string {
   if (Platform.OS === "ios") {
     return provider.ios_client_id || "";
@@ -151,6 +190,16 @@ function reverseGoogleIosClientId(clientId?: string): string {
     return "";
   }
   return `com.googleusercontent.apps.${clientId.slice(0, -suffix.length)}`;
+}
+
+function getFacebookRedirectUri(provider: AuthProvider): string {
+  if (Platform.OS === "ios" || Platform.OS === "android") {
+    return `fb${provider.client_id}://authorize`;
+  }
+  return AuthSession.makeRedirectUri({
+    scheme: APP_SCHEME,
+    path: "auth/facebook",
+  });
 }
 
 type AuthSessionErrorResult = {

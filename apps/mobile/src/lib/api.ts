@@ -64,7 +64,7 @@ export async function fetchAuthProviders(): Promise<AuthProvider[]> {
 
 export async function loginWithSocial(
   providerKey: "google" | "facebook" | "apple",
-  input: { code?: string; callback_url?: string; id_token?: string },
+  input: { code?: string; callback_url?: string; id_token?: string; access_token?: string },
 ): Promise<string> {
   const payload = await postJson<AuthTokenPayload>(`/auth/social/${providerKey}/`, input);
   const token = payload.key ?? payload.token;

@@ -47,6 +47,7 @@ Production deployment:
 - Compose-based operator workflows, backups, and restore procedures live in [docs/operations.md](/Users/piyushsingh/Documents/Github/Karma/docs/operations.md).
 - VPS and HTTPS entry options live in [docs/vps-deployment.md](/Users/piyushsingh/Documents/Github/Karma/docs/vps-deployment.md).
 - Google sign-up and sign-in setup lives in [docs/google-auth.md](/Users/piyushsingh/Documents/Github/Karma/docs/google-auth.md).
+- Facebook sign-up and sign-in setup lives in [docs/facebook-auth.md](/Users/piyushsingh/Documents/Github/Karma/docs/facebook-auth.md).
 
 Infrastructure:
 
@@ -110,6 +111,6 @@ docs/
 
 ## Notes
 
-- Social login still requires real provider credentials and callback configuration before it can be exercised end to end.
+- Social login requires real provider credentials and callback configuration. Google is confirmed working on iOS; see the provider docs before changing callback schemes.
 - `IssueEvent` is append-only and acts as the authoritative public timeline for state transitions.
 - The mobile map screen uses the real MapLibre implementation in a native dev build. Expo Go falls back to a non-native message because MapLibre is not supported there.

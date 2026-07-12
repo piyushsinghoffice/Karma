@@ -61,6 +61,10 @@ def test_social_google_login_endpoint_is_registered():
     assert reverse("google-mobile-login") == "/api/v1/auth/social/google/"
 
 
+def test_social_facebook_login_endpoint_is_registered():
+    assert reverse("facebook-mobile-login") == "/api/v1/auth/social/facebook/"
+
+
 @pytest.mark.django_db
 def test_social_google_login_accepts_verified_identity_token(client):
     with patch(
@@ -74,6 +78,33 @@ def test_social_google_login_accepts_verified_identity_token(client):
     user = User.objects.get(email="new-google@example.com")
     assert user.full_name == "Google User"
     assert user.has_usable_password() is False
+
+
+@pytest.mark.django_db
+def test_social_facebook_login_accepts_verified_access_token(client):
+    with patch(
+        "apps.accounts.views.verify_facebook_access_token",
+        return_value={"email": "new-facebook@example.com", "name": "Facebook User", "id": "facebook-user-id"},
+    ):
+        response = client.post(reverse("facebook-mobile-login"), data={"access_token": "valid-access-token"})
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["key"]
+    user = User.objects.get(email="new-facebook@example.com")
+    assert user.full_name == "Facebook User"
+    assert user.has_usable_password() is False
+
+
+@pytest.mark.django_db
+def test_social_facebook_login_rejects_profile_without_email(client):
+    with patch(
+        "apps.accounts.views.verify_facebook_access_token",
+        return_value={"name": "Facebook User", "id": "facebook-user-id"},
+    ):
+        response = client.post(reverse("facebook-mobile-login"), data={"access_token": "valid-access-token"})
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json()["detail"] == "Facebook did not return an email address. Confirm the email permission is approved."
 
 
 @pytest.mark.django_db
