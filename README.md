@@ -7,7 +7,7 @@ Open-source mobile-first civic accountability platform for India.
 This repository now contains a working MVP across the planned phases:
 
 - Django + DRF backend with GeoDjango, PostGIS, MinIO media storage, Redis, and Dramatiq
-- Email/password auth plus provider-aware Google, Facebook, and Apple social auth configuration seams
+- Email/password auth plus provider-aware Google and Facebook social auth configuration seams
 - Issue reporting with GPS capture, before images, after images, duplicate detection, and append-only event history
 - Community features for comments, upvotes, verification, reopen, and public timelines
 - Moderation, user suspension, civic karma, trust levels, badges, and notifications

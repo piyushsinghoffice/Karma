@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.accounts.serializers import AuthProviderSerializer, ProviderSocialLoginSerializer, UserSerializer
+from apps.accounts.serializers import AuthProviderSerializer, UserSerializer
 from apps.accounts.models import User
 
 
@@ -45,12 +45,6 @@ class AuthProvidersView(APIView):
                 label="Facebook",
                 authorize_url="https://www.facebook.com/v19.0/dialog/oauth",
                 scopes=["email", "public_profile"],
-            ),
-            _provider_payload(
-                "apple",
-                label="Apple",
-                authorize_url="https://appleid.apple.com/auth/authorize",
-                scopes=["name", "email"],
             ),
         ]
         serializer = AuthProviderSerializer(providers, many=True)
@@ -132,22 +126,6 @@ class FacebookMobileLoginView(SocialLoginView):
         return Response({"key": token.key})
 
 
-class AppleMobileLoginView(SocialLoginView):
-    permission_classes = [AllowAny]
-    serializer_class = ProviderSocialLoginSerializer
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "auth"
-
-    def dispatch(self, request, *args, **kwargs):
-        # Apple provider imports crash this container if loaded at module import time.
-        from allauth.socialaccount.providers.apple.client import AppleOAuth2Client
-        from allauth.socialaccount.providers.apple.views import AppleOAuth2Adapter
-
-        self.adapter_class = AppleOAuth2Adapter
-        self.client_class = AppleOAuth2Client
-        return super().dispatch(request, *args, **kwargs)
-
-
 class ThrottledLoginView(LoginView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
@@ -193,7 +171,6 @@ def _provider_configuration_hint(provider_name: str) -> str:
     hints = {
         "google": "Set GOOGLE_IOS_CLIENT_ID, GOOGLE_ANDROID_CLIENT_ID, or GOOGLE_WEB_CLIENT_ID in the backend environment.",
         "facebook": "Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET in the backend environment.",
-        "apple": "Set APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, and APPLE_PRIVATE_KEY in the backend environment.",
     }
     return hints.get(provider_name, "")
 

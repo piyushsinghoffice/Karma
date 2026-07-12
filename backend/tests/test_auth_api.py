@@ -37,8 +37,6 @@ def test_auth_providers_endpoint_returns_expected_options(client, settings, monk
     settings.SOCIALACCOUNT_PROVIDERS["google"]["APP"]["secret"] = "google-secret"
     settings.SOCIALACCOUNT_PROVIDERS["facebook"]["APP"]["client_id"] = ""
     settings.SOCIALACCOUNT_PROVIDERS["facebook"]["APP"]["secret"] = ""
-    settings.SOCIALACCOUNT_PROVIDERS["apple"]["APP"]["client_id"] = "apple-client"
-    settings.SOCIALACCOUNT_PROVIDERS["apple"]["APP"]["secret"] = "apple-secret"
 
     response = client.get(reverse("auth-providers"))
 
@@ -54,7 +52,7 @@ def test_auth_providers_endpoint_returns_expected_options(client, settings, monk
     assert providers["google"]["exchange_path"] == "/auth/social/google/"
     assert providers["facebook"]["enabled"] is False
     assert providers["facebook"]["configuration_hint"] == "Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET in the backend environment."
-    assert providers["apple"]["enabled"] is True
+    assert "apple" not in providers
 
 
 def test_social_google_login_endpoint_is_registered():

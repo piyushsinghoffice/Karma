@@ -14,5 +14,5 @@
 
 ## Remaining external dependency work
 
-1. Native OAuth flows for Google, Apple, and Facebook in Expo still require provider credentials and callback wiring for full end-to-end validation.
+1. Native OAuth flows for Google and Facebook in Expo still require provider credentials and callback wiring for full end-to-end validation.
 2. Async media processing is still rule-based and inline unless a separate worker deployment is enabled.

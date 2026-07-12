@@ -53,7 +53,6 @@ INSTALLED_APPS = [
     "allauth.account",
     "allauth.socialaccount",
     "allauth.socialaccount.providers.google",
-    "allauth.socialaccount.providers.apple",
     "allauth.socialaccount.providers.facebook",
     "dj_rest_auth",
     "dj_rest_auth.registration",
@@ -184,14 +183,6 @@ SOCIALACCOUNT_PROVIDERS = {
             "secret": os.getenv("FACEBOOK_APP_SECRET", ""),
             "key": "",
         },
-    },
-    "apple": {
-        "APP": {
-            "client_id": os.getenv("APPLE_CLIENT_ID", ""),
-            "secret": os.getenv("APPLE_PRIVATE_KEY", ""),
-            "key": os.getenv("APPLE_KEY_ID", ""),
-            "settings": {"team_id": os.getenv("APPLE_TEAM_ID", "")},
-        }
     },
 }
 

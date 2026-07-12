@@ -4,7 +4,6 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
 from apps.accounts.views import (
-    AppleMobileLoginView,
     AuthProvidersView,
     FacebookMobileLoginView,
     GoogleMobileLoginView,
@@ -56,7 +55,6 @@ urlpatterns = [
     path("api/v1/auth/providers/", AuthProvidersView.as_view(), name="auth-providers"),
     path("api/v1/auth/social/google/", GoogleMobileLoginView.as_view(), name="google-mobile-login"),
     path("api/v1/auth/social/facebook/", FacebookMobileLoginView.as_view(), name="facebook-mobile-login"),
-    path("api/v1/auth/social/apple/", AppleMobileLoginView.as_view(), name="apple-mobile-login"),
     path("api/v1/reputation/<int:user_id>/", ReputationProfileView.as_view(), name="reputation-profile"),
     path("api/v1/moderation/issues/<int:issue_id>/", IssueModerationView.as_view(), name="moderate-issue"),
     path("api/v1/moderation/users/<int:user_id>/", UserModerationView.as_view(), name="moderate-user"),

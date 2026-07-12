@@ -8,7 +8,7 @@
 4. Public issue and map endpoints with OpenAPI generation
 5. Local Docker Compose stack for PostGIS, Redis, MinIO, backend, mobile, and metrics
 6. Expo mobile shell with auth, feed, reporting, map, profile, and notifications screens
-7. Provider discovery contract for Google, Facebook, Apple, and classic auth
+7. Provider discovery contract for Google, Facebook, and classic auth
 
 ## Follow-on work completed after Phase 1
 

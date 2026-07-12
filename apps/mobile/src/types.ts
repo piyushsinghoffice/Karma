@@ -30,7 +30,7 @@ export type Issue = {
 };
 
 export type AuthProvider = {
-  key: "classic" | "google" | "facebook" | "apple";
+  key: "classic" | "google" | "facebook";
   label: string;
   kind: "classic" | "social";
   enabled: boolean;

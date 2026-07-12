@@ -19,7 +19,6 @@ export function LoginScreen({ navigation }: any) {
     { key: "classic", label: "Email and Password", kind: "classic", enabled: true },
     { key: "google", label: "Google", kind: "social", enabled: false },
     { key: "facebook", label: "Facebook", kind: "social", enabled: false },
-    { key: "apple", label: "Apple", kind: "social", enabled: false },
   ]);
 
   async function loadProviders() {

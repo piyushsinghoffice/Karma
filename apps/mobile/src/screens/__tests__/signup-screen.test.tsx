@@ -8,7 +8,6 @@ const mockFetchAuthProviders = jest.fn().mockResolvedValue({
   providers: [
     { key: "google", label: "Google", kind: "social", enabled: true },
     { key: "facebook", label: "Facebook", kind: "social", enabled: false },
-    { key: "apple", label: "Apple", kind: "social", enabled: false },
   ],
 });
 const mockSignupWithEmail = jest.fn().mockResolvedValue("signup-token");

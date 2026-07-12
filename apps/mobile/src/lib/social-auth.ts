@@ -9,7 +9,7 @@ import type { AuthProvider, UserProfile } from "@/types";
 
 WebBrowser.maybeCompleteAuthSession();
 
-type SocialProviderKey = "google" | "facebook" | "apple";
+type SocialProviderKey = "google" | "facebook";
 
 const googleDiscovery = {
   authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -56,7 +56,6 @@ export async function authenticateWithSocialProvider(
     redirectUri,
     responseType: AuthSession.ResponseType.Code,
     usePKCE: provider.use_pkce ?? true,
-    extraParams: provider.key === "apple" ? { response_mode: "query" } : undefined,
   });
 
   const result = await request.promptAsync({
