@@ -19,3 +19,6 @@ htmlcov/
 staticfiles/
 media/
 .project-memory/
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/bugreport-*.zip

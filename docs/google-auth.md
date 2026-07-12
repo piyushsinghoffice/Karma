@@ -7,6 +7,7 @@ Karma mobile already has the Google sign-up and sign-in UI wired. The remaining 
 Karma uses:
 
 - Expo `expo-auth-session` on mobile
+- `@react-native-google-signin/google-signin` for Android native sign-in
 - Google native OAuth clients on iOS and Android
 - a Google ID token sent to the backend
 - the backend endpoint `/api/v1/auth/social/google/` to verify the Google ID token and return a Karma auth token
@@ -24,6 +25,8 @@ Google sign-in and sign-up are confirmed working on iOS with:
 The app also registers the normal Karma deep-link scheme plus the Google callback scheme through [apps/mobile/app.config.js](/Users/piyushsingh/Documents/Github/Karma/apps/mobile/app.config.js:1).
 
 When changing Google OAuth configuration, rebuild the iOS app. Restarting Metro is not enough because iOS URL schemes are native configuration.
+
+Android uses the native Google Sign-In SDK rather than a browser custom-scheme OAuth redirect. Google's OAuth endpoint no longer supports custom URI schemes for Android OAuth clients, so Android requires a development or standalone build with the native Google Sign-In config plugin.
 
 ## Required Backend Environment
 
@@ -59,6 +62,15 @@ in.karma.app
 ```text
 in.karma.app
 ```
+
+7. Add the SHA-1 certificate fingerprint for the signing key used by the Android build. For the local debug build, use:
+
+```bash
+cd apps/mobile/android
+./gradlew signingReport
+```
+
+Use the `:app` `debug` variant SHA-1.
 
 If you change the bundle identifier or Android package in [apps/mobile/app.json](/Users/piyushsingh/Documents/Github/Karma/apps/mobile/app.json:1), update the Google OAuth clients accordingly.
 

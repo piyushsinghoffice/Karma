@@ -51,9 +51,21 @@ const facebookAppId =
 const googleIosScheme = reverseGoogleIosClientId(googleIosClientId);
 const facebookScheme = facebookAppId ? `fb${facebookAppId}` : "";
 const baseScheme = mobileEnv.EXPO_PUBLIC_APP_SCHEME || process.env.EXPO_PUBLIC_APP_SCHEME || appJson.expo.scheme;
-const schemes = [baseScheme, googleIosScheme, facebookScheme].filter(Boolean);
+const androidPackageScheme = appJson.expo.android?.package;
+const schemes = [baseScheme, androidPackageScheme, googleIosScheme, facebookScheme].filter(Boolean);
+const plugins = [...(appJson.expo.plugins || [])];
+
+if (googleIosScheme && !plugins.some((plugin) => Array.isArray(plugin) && plugin[0] === "@react-native-google-signin/google-signin")) {
+  plugins.push([
+    "@react-native-google-signin/google-signin",
+    {
+      iosUrlScheme: googleIosScheme,
+    },
+  ]);
+}
 
 module.exports = {
   ...appJson.expo,
   scheme: Array.from(new Set(schemes)),
+  plugins,
 };

@@ -81,6 +81,10 @@ export async function authenticateWithSocialProvider(
 }
 
 async function authenticateWithGoogle(provider: AuthProvider): Promise<{ token: string; user: UserProfile }> {
+  if (Platform.OS === "android") {
+    return authenticateWithNativeGoogle(provider);
+  }
+
   const clientId = selectGoogleClientId(provider);
   if (!clientId) {
     throw new ApiError("Google is missing a client ID for this platform.", 400);
@@ -124,6 +128,60 @@ async function authenticateWithGoogle(provider: AuthProvider): Promise<{ token: 
   const token = await loginWithSocial("google", { id_token: tokenResponse.idToken });
   const user = await fetchCurrentUser(token);
   return { token, user };
+}
+
+async function authenticateWithNativeGoogle(provider: AuthProvider): Promise<{ token: string; user: UserProfile }> {
+  const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } = await import(
+    "@react-native-google-signin/google-signin"
+  );
+  const webClientId = provider.web_client_id || provider.client_id;
+  if (!provider.android_client_id) {
+    throw new ApiError("Google is missing an Android client ID for this build.", 400);
+  }
+  if (!webClientId) {
+    throw new ApiError("Google is missing a web client ID for native token verification.", 400);
+  }
+
+  GoogleSignin.configure({
+    webClientId,
+    scopes: ["openid", "profile", "email"],
+    offlineAccess: false,
+  });
+
+  try {
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    const response = await GoogleSignin.signIn();
+    if (!isSuccessResponse(response)) {
+      throw new ApiError("Google sign in was cancelled.", 400);
+    }
+
+    let idToken = response.data.idToken;
+    if (!idToken) {
+      const tokens = await GoogleSignin.getTokens();
+      idToken = tokens.idToken;
+    }
+    if (!idToken) {
+      throw new ApiError("Google did not return an identity token.", 400);
+    }
+
+    const token = await loginWithSocial("google", { id_token: idToken });
+    const user = await fetchCurrentUser(token);
+    return { token, user };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    if (isErrorWithCode(error)) {
+      if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+        throw new ApiError("Google sign in was cancelled.", 400);
+      }
+      if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+        throw new ApiError("Google Play Services is not available or needs an update.", 400);
+      }
+      throw new ApiError(`Google sign in failed: ${error.code}. ${error.message}`, 400);
+    }
+    throw new ApiError("Google sign in failed.", 400);
+  }
 }
 
 async function authenticateWithFacebook(provider: AuthProvider): Promise<{ token: string; user: UserProfile }> {
