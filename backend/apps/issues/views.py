@@ -10,6 +10,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from apps.issues.constants import IssueEventType
 from apps.issues.models import Issue, IssueEvent, IssueResolution, IssueResolutionImage
 from apps.issues.permissions import IsActiveAuthenticated, IsAuthenticatedForWrite
+from apps.issues.tasks import enqueue_image_privacy_scrub
 from apps.analytics.tasks import enqueue_analytics_refresh
 from apps.notifications.constants import NotificationType
 from apps.notifications.services import notification_recipients_for_issue
@@ -148,7 +149,14 @@ class IssueViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retrie
                 verification_confidence=ai_result["confidence"],
             )
             for image in serializer.validated_data["images"]:
-                IssueResolutionImage.objects.create(resolution=resolution, image=image)
+                resolution_image = IssueResolutionImage.objects.create(
+                    resolution=resolution, image=image
+                )
+                transaction.on_commit(
+                    lambda resolution_image=resolution_image: enqueue_image_privacy_scrub(
+                        resolution_image
+                    )
+                )
             previous = issue.status
             issue.status = "resolved"
             issue.save(update_fields=["status", "updated_at"])

@@ -208,13 +208,27 @@ AWS_QUERYSTRING_AUTH = False
 AWS_S3_REGION_NAME = "us-east-1"
 AWS_S3_FILE_OVERWRITE = False
 AWS_DEFAULT_ACL = None
-MEDIA_URL = f"{AWS_S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}/"
+# Public host(+path) the reverse proxy exposes MinIO on. Must differ from
+# MINIO_ENDPOINT, which is only reachable inside the compose network.
+AWS_S3_CUSTOM_DOMAIN = os.getenv("MINIO_PUBLIC_URL", "").strip() or None
+
+if not DEBUG and STORAGE_BACKEND == "s3":
+    if AWS_ACCESS_KEY_ID == "minioadmin" or AWS_SECRET_ACCESS_KEY == "minioadmin":
+        raise ImproperlyConfigured(
+            "MINIO_ACCESS_KEY/MINIO_SECRET_KEY must not be left at their default values "
+            "in non-debug environments."
+        )
 
 if STORAGE_BACKEND == "s3":
     STORAGES = {
         "default": {"BACKEND": "storages.backends.s3.S3Storage"},
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
     }
+    MEDIA_URL = (
+        f"https://{AWS_S3_CUSTOM_DOMAIN}/"
+        if AWS_S3_CUSTOM_DOMAIN
+        else f"{AWS_S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}/"
+    )
 else:
     MEDIA_URL = "/media/"
     STORAGES = {

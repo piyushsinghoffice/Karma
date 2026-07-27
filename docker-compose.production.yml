@@ -4,6 +4,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      minio:
+        condition: service_healthy
     ports:
       - "80:80"
     volumes:
@@ -46,8 +48,8 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env.production}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env.production}
     volumes:
       - minio_data:/data
     healthcheck:
@@ -62,10 +64,15 @@ services:
     depends_on:
       minio:
         condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env.production}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env.production}
+      MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-karma-media}
     entrypoint: >
       /bin/sh -c "
-      until (/usr/bin/mc alias set local http://minio:9000 minioadmin minioadmin) do echo 'waiting for minio'; sleep 2; done;
-      /usr/bin/mc mb -p local/karma-media || true;
+      until (/usr/bin/mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\") do echo 'waiting for minio'; sleep 2; done;
+      /usr/bin/mc mb -p local/\"$$MINIO_BUCKET_NAME\" || true;
+      /usr/bin/mc anonymous set download local/\"$$MINIO_BUCKET_NAME\";
       exit 0;
       "
 
@@ -75,7 +82,7 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
     restart: unless-stopped
     env_file:
-      - .env.production.example
+      - .env.production
     command: sh -c "python manage.py migrate && gunicorn core.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120"
     working_dir: /app/backend
     depends_on:
@@ -100,7 +107,7 @@ services:
       dockerfile: infrastructure/docker/backend.Dockerfile
     restart: unless-stopped
     env_file:
-      - .env.production.example
+      - .env.production
     command: dramatiq core.dramatiq_app
     working_dir: /app/backend
     depends_on:
