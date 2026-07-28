@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -68,8 +69,24 @@ export function LoginScreen({ navigation }: any) {
     socialLoginMutation.mutate(provider);
   }
 
+  function handleBackPress() {
+    if (navigation.canGoBack?.()) {
+      navigation.goBack();
+      return;
+    }
+    navigation.replace("Main", { screen: "Chat" });
+  }
+
   return (
-    <Screen title="Welcome back" subtitle="Log in to report and track issues.">
+    <Screen
+      title="Welcome back"
+      subtitle="Log in to report and track issues."
+      leftAction={{
+        icon: <ArrowLeft color={colors.ink} size={22} strokeWidth={2.4} />,
+        label: "Go back",
+        onPress: handleBackPress,
+      }}
+    >
       <View>
         <Text style={styles.sectionLabel}>Classic sign in</Text>
         <TextInput

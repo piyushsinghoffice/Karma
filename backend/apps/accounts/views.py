@@ -27,6 +27,7 @@ class MeView(RetrieveAPIView):
 
 
 class AuthProvidersView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
@@ -52,6 +53,7 @@ class AuthProvidersView(APIView):
 
 
 class GoogleMobileLoginView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
@@ -89,6 +91,7 @@ class GoogleMobileLoginView(APIView):
 
 
 class FacebookMobileLoginView(SocialLoginView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
@@ -127,11 +130,13 @@ class FacebookMobileLoginView(SocialLoginView):
 
 
 class ThrottledLoginView(LoginView):
+    authentication_classes = []
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
 
 
 class ThrottledRegisterView(RegisterView):
+    authentication_classes = []
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth"
 

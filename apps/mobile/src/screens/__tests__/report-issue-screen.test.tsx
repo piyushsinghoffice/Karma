@@ -69,7 +69,7 @@ describe("ReportIssueScreen", () => {
   it("submits an issue after capturing photo and GPS location", async () => {
     const queryClient = createTestQueryClient();
     const invalidateSpy = jest.spyOn(queryClient, "invalidateQueries");
-    const navigation = { navigate: jest.fn() };
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
     const { getByPlaceholderText, getByText } = render(
       <QueryClientProvider client={queryClient}>
         <ReportIssueScreen navigation={navigation} />
@@ -110,5 +110,69 @@ describe("ReportIssueScreen", () => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["issues"] });
       expect(navigation.navigate).toHaveBeenCalledWith("IssueDetails", { issueId: 42 });
     });
+  });
+
+  it("submits the selected dropdown category", async () => {
+    const queryClient = createTestQueryClient();
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
+    const { getByLabelText, getByPlaceholderText, getByText } = render(
+      <QueryClientProvider client={queryClient}>
+        <ReportIssueScreen navigation={navigation} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.changeText(getByPlaceholderText("Short title"), "Signal failure");
+    fireEvent.changeText(getByPlaceholderText("Describe what happened"), "The traffic signal is not working.");
+    fireEvent.press(getByLabelText("Issue category"));
+    fireEvent.press(getByText("Traffic Signal"));
+    fireEvent.press(getByText("Capture photo"));
+    fireEvent.press(getByText("Capture GPS location"));
+
+    await waitFor(() => {
+      expect(getByText("1 photo selected")).toBeTruthy();
+      expect(getByText("GPS captured")).toBeTruthy();
+    });
+
+    fireEvent.press(getByText("Submit issue"));
+
+    await waitFor(() => {
+      expect(mockCreateIssue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: "traffic_signal",
+        }),
+        "session-token",
+      );
+    });
+  });
+
+  it("filters report categories with dropdown search", () => {
+    const queryClient = createTestQueryClient();
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
+    const { getByLabelText, getByText, queryByText } = render(
+      <QueryClientProvider client={queryClient}>
+        <ReportIssueScreen navigation={navigation} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.press(getByLabelText("Issue category"));
+    fireEvent.changeText(getByLabelText("Category search"), "water");
+
+    expect(getByText("Water Leakage")).toBeTruthy();
+    expect(queryByText("Open Manhole")).toBeNull();
+  });
+
+  it("goes back from the header action", () => {
+    const queryClient = createTestQueryClient();
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
+    const { getByLabelText } = render(
+      <QueryClientProvider client={queryClient}>
+        <ReportIssueScreen navigation={navigation} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.press(getByLabelText("Go back"));
+
+    expect(navigation.goBack).toHaveBeenCalled();
+    expect(navigation.replace).not.toHaveBeenCalled();
   });
 });

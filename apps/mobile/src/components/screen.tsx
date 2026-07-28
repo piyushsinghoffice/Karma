@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { PropsWithChildren } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -8,6 +8,7 @@ import { colors } from "@/theme";
 type ScreenProps = PropsWithChildren<{
   title: string;
   subtitle?: string;
+  hideHero?: boolean;
   leftAction?: {
     icon: ReactNode;
     label: string;
@@ -18,14 +19,16 @@ type ScreenProps = PropsWithChildren<{
     label: string;
     onPress: () => void;
   };
+  scrollRef?: RefObject<ScrollView | null>;
   refreshing?: boolean;
   onRefresh?: () => void | Promise<void>;
 }>;
 
-export function Screen({ title, subtitle, leftAction, rightAction, refreshing = false, onRefresh, children }: ScreenProps) {
+export function Screen({ title, subtitle, hideHero = false, leftAction, rightAction, scrollRef, refreshing = false, onRefresh, children }: ScreenProps) {
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={["top", "left", "right"]} style={styles.safeArea}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         refreshControl={
           onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.civic} /> : undefined
@@ -36,10 +39,12 @@ export function Screen({ title, subtitle, leftAction, rightAction, refreshing = 
           <Text style={styles.brand}>Karma</Text>
           <HeaderAction action={rightAction} tinted />
         </View>
-        <View style={styles.hero}>
-          <Text style={styles.title}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-        </View>
+        {hideHero ? null : (
+          <View style={styles.hero}>
+            <Text style={styles.title}>{title}</Text>
+            {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          </View>
+        )}
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -76,7 +81,8 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingTop: 16,
+    paddingBottom: 24,
   },
   topBar: {
     marginBottom: 16,

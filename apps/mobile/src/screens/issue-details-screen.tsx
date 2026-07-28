@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ImagePickerAsset, launchCameraAsync, launchImageLibraryAsync, MediaTypeOptions } from "expo-image-picker";
-import { type ReactNode, useState } from "react";
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { ArrowLeft, Camera, Ellipsis, History, MapPin, MessageCircle, RotateCcw, Share2, ThumbsUp } from "lucide-react-native";
+import { type ReactNode, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Screen } from "@/components/screen";
 import { useIssueDetail } from "@/hooks/use-issues";
@@ -9,11 +10,13 @@ import { formatLabel, formatTimestamp } from "@/lib/format";
 import { getAppIssueUrl, getPublicIssueUrl, moderateIssue, postJson, reopenIssue, resolveIssue } from "@/lib/api";
 import { useSessionStore } from "@/store/session-store";
 import { colors } from "@/theme";
-import type { IssueComment, IssueEvent, IssueResolution, IssueVerification } from "@/types";
 
 type IssueDetailsProps = {
   navigation: {
+    canGoBack?: () => boolean;
+    goBack?: () => void;
     navigate: (screen: string, params?: Record<string, unknown>) => void;
+    replace?: (screen: string, params?: Record<string, unknown>) => void;
   };
   route: {
     params: {
@@ -35,6 +38,10 @@ export function IssueDetailsScreen({ navigation, route }: IssueDetailsProps) {
   const [moderationReason, setModerationReason] = useState("");
   const [duplicateOf, setDuplicateOf] = useState("");
   const [resolutionImages, setResolutionImages] = useState<ImagePickerAsset[]>([]);
+  const [isActionSheetOpen, setIsActionSheetOpen] = useState(false);
+  const commentInputRef = useRef<TextInput>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const updatesOffsetRef = useRef(0);
   const issueQuery = useIssueDetail(issueId);
   const { data, isLoading, isError, refetch } = issueQuery;
   const isModerator = user?.role === "moderator" || user?.role === "admin";
@@ -149,9 +156,23 @@ export function IssueDetailsScreen({ navigation, route }: IssueDetailsProps) {
     }
   }
 
+  function handleBackPress() {
+    if (navigation.canGoBack?.()) {
+      navigation.goBack?.();
+      return;
+    }
+    navigation.replace?.("Main", { screen: "Chat" });
+  }
+
+  const backAction = {
+    icon: <ArrowLeft color={colors.ink} size={22} strokeWidth={2.4} />,
+    label: "Go back",
+    onPress: handleBackPress,
+  };
+
   if (isLoading) {
     return (
-      <Screen title={`Issue #${issueId}`} subtitle="Loading public issue detail.">
+      <Screen title={`Issue #${issueId}`} subtitle="Loading public issue detail." leftAction={backAction}>
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.civic} />
         </View>
@@ -161,7 +182,7 @@ export function IssueDetailsScreen({ navigation, route }: IssueDetailsProps) {
 
   if (isError || !data) {
     return (
-      <Screen title={`Issue #${issueId}`} subtitle="Public timeline, media, and community activity.">
+      <Screen title={`Issue #${issueId}`} subtitle="Public timeline, media, and community activity." leftAction={backAction}>
         <View style={styles.card}>
           <Text style={styles.body}>Issue details could not be loaded.</Text>
           <Pressable style={styles.primaryButton} onPress={() => refetch()}>
@@ -173,6 +194,46 @@ export function IssueDetailsScreen({ navigation, route }: IssueDetailsProps) {
   }
 
   const issue = data;
+  const canSubmitResolution = !["resolved", "closed", "rejected"].includes(issue.status);
+  const canReopen = ["resolved", "closed"].includes(issue.status);
+  const discussionItems = [
+    ...issue.comments.map((comment) => ({
+      id: `comment-${comment.id}`,
+      kind: "comment" as const,
+      author: comment.author_name,
+      body: comment.body,
+      meta: null,
+      created_at: comment.created_at,
+    })),
+    ...issue.verifications.map((verification) => ({
+      id: `verification-${verification.id}`,
+      kind: "verification" as const,
+      author: verification.verifier_name,
+      body: verification.note || "Verification submitted.",
+      meta: formatLabel(verification.decision),
+      created_at: verification.created_at,
+    })),
+  ].sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
+  const updateItems = [
+    ...issue.resolutions.map((resolution) => ({
+      id: `resolution-${resolution.id}`,
+      title: `${resolution.resolver_name} posted a resolution`,
+      body: resolution.note || `${resolution.images.length} after photo(s) uploaded.`,
+      meta: `${resolution.verification_confidence}% confidence`,
+      created_at: resolution.created_at,
+      images: resolution.images,
+      tone: "civic" as const,
+    })),
+    ...issue.events.map((event) => ({
+      id: `event-${event.id}`,
+      title: formatLabel(event.event_type),
+      body: event.actor_name || "System",
+      meta: null,
+      created_at: event.created_at,
+      images: [],
+      tone: "neutral" as const,
+    })),
+  ].sort((left, right) => new Date(right.created_at).getTime() - new Date(left.created_at).getTime());
 
   async function handleShareIssue() {
     const appUrl = getAppIssueUrl(issueId);
@@ -184,193 +245,288 @@ export function IssueDetailsScreen({ navigation, route }: IssueDetailsProps) {
     });
   }
 
+  function openActionSheet() {
+    if (!requireAuth("Issue actions")) return;
+    setIsActionSheetOpen(true);
+  }
+
+  function jumpToUpdates() {
+    scrollRef.current?.scrollTo({
+      y: Math.max(updatesOffsetRef.current - 84, 0),
+      animated: true,
+    });
+  }
+
   return (
     <Screen
       title={issue.title}
-      subtitle={`${formatLabel(issue.category)} in public review`}
+      leftAction={backAction}
+      hideHero
+      scrollRef={scrollRef}
       refreshing={issueQuery.isRefetching}
       onRefresh={() => refetch().then(() => undefined)}
     >
-      <View style={styles.card}>
-        <View style={styles.headerRow}>
-          <Text style={styles.statusPill}>{formatLabel(issue.status)}</Text>
+      <View style={styles.issueSurface}>
+        <View style={styles.postCommunityRow}>
+          <Text style={styles.communityLabel}>{formatLabel(issue.category)}</Text>
+          <Text style={styles.metaDot}>•</Text>
+          {issue.constituency_name ? (
+            <Pressable
+              onPress={() => {
+                if (issue.constituency_id) {
+                  navigation.navigate("ConstituencyDetails", { constituencyId: issue.constituency_id });
+                }
+              }}
+            >
+              <Text style={styles.communityLink}>{issue.constituency_name}</Text>
+            </Pressable>
+          ) : null}
+          {issue.constituency_name ? <Text style={styles.metaDot}>•</Text> : null}
+          <Text style={styles.metaInline}>{formatTimestamp(issue.created_at)}</Text>
+        </View>
+        <Text style={styles.postTitle}>{issue.title}</Text>
+        <View style={styles.postMetaRow}>
+          <View style={styles.postLocationRow}>
+            <MapPin color={colors.slate500} size={14} strokeWidth={2.2} />
+            <Text style={styles.postLocationText}>{issue.address || `${issue.latitude}, ${issue.longitude}`}</Text>
+          </View>
+          <View style={styles.statusInline}>
+            <Text style={styles.statusInlineText}>{formatLabel(issue.status)}</Text>
+          </View>
           <Text style={styles.confidence}>{issue.community_confidence}% confidence</Text>
         </View>
-        <Text style={styles.body}>{issue.description}</Text>
-        <Text style={styles.location}>{issue.address || `${issue.latitude}, ${issue.longitude}`}</Text>
-        {[issue.ward_name, issue.constituency_name, issue.state_name].some(Boolean) ? (
-          <View style={styles.linkRow}>
-            {issue.ward_name ? (
-              <Text style={styles.contextText}>{issue.ward_name}</Text>
-            ) : null}
-            {issue.constituency_name ? (
-              <Pressable
-                style={styles.contextChip}
-                onPress={() => {
-                  if (issue.constituency_id) {
-                    navigation.navigate("ConstituencyDetails", { constituencyId: issue.constituency_id });
-                  }
-                }}
-              >
-                <Text style={styles.contextChipText}>{issue.constituency_name}</Text>
-              </Pressable>
-            ) : null}
-            {issue.state_name ? <Text style={styles.contextText}>{issue.state_name}</Text> : null}
-          </View>
+        {[issue.ward_name, issue.state_name].some(Boolean) ? (
+          <Text style={styles.postContextLine}>{[issue.ward_name, issue.state_name].filter(Boolean).join(" • ")}</Text>
         ) : null}
-        <Text style={styles.meta}>Reported {formatTimestamp(issue.created_at)}</Text>
-        <View style={styles.metricRow}>
-          <Metric label="Upvotes" value={String(issue.upvote_count)} />
-          <Metric label="Comments" value={String(issue.comment_count)} />
-          <Metric label="Verifications" value={String(issue.verification_count)} />
-        </View>
-        <Pressable style={styles.shareButton} onPress={handleShareIssue}>
-          <Text style={styles.shareButtonText}>Share public link</Text>
-        </Pressable>
-      </View>
 
-      <SectionCard title="Before images">
         {issue.images?.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.imageRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.imageRow} style={styles.imageStrip}>
             {issue.images.map((image) => (
               <Image key={image.id} source={{ uri: image.image }} style={styles.issueImage} />
             ))}
           </ScrollView>
-        ) : (
-          <Text style={styles.emptyText}>No before images uploaded.</Text>
-        )}
-      </SectionCard>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Community actions</Text>
-        <Pressable
-          style={styles.primaryButton}
-          onPress={() => {
-            if (!requireAuth("Upvoting")) return;
-            voteMutation.mutate();
-          }}
-        >
-          <Text style={styles.primaryButtonText}>
-            {voteMutation.isPending ? "Submitting upvote..." : "Upvote this issue"}
-          </Text>
-        </Pressable>
-
-        <TextInput
-          style={styles.input}
-          value={commentBody}
-          onChangeText={setCommentBody}
-          placeholder="Add a public comment"
-          placeholderTextColor={colors.slate500}
-          multiline
-        />
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => {
-            if (!requireAuth("Commenting")) return;
-            if (!commentBody.trim()) {
-              Alert.alert("Comment required", "Write a short public comment before submitting.");
-              return;
-            }
-            commentMutation.mutate();
-          }}
-        >
-          <Text style={styles.secondaryButtonText}>
-            {commentMutation.isPending ? "Posting comment..." : "Post comment"}
-          </Text>
-        </Pressable>
-
-        <TextInput
-          style={styles.input}
-          value={verificationNote}
-          onChangeText={setVerificationNote}
-          placeholder="Verification note"
-          placeholderTextColor={colors.slate500}
-        />
-        <View style={styles.dualRow}>
-          <Pressable
-            style={[styles.secondaryButton, styles.flexButton]}
-            onPress={() => {
-              if (!requireAuth("Verification")) return;
-              verificationMutation.mutate("confirm");
-            }}
-          >
-            <Text style={styles.secondaryButtonText}>
-              {verificationMutation.isPending ? "Submitting..." : "Confirm issue"}
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.ghostButton, styles.flexButton]}
-            onPress={() => {
-              if (!requireAuth("Verification")) return;
-              verificationMutation.mutate("reject");
-            }}
-          >
-            <Text style={styles.ghostButtonText}>Reject issue</Text>
-          </Pressable>
-        </View>
-
-        <TextInput
-          style={styles.input}
-          value={resolutionNote}
-          onChangeText={setResolutionNote}
-          placeholder="Resolution note"
-          placeholderTextColor={colors.slate500}
-        />
-        <View style={styles.dualRow}>
-          <Pressable style={[styles.ghostButton, styles.flexButton, styles.noTopMargin]} onPress={handleCaptureResolutionImage}>
-            <Text style={styles.ghostButtonText}>Capture after photo</Text>
-          </Pressable>
-          <Pressable style={[styles.ghostButton, styles.flexButton, styles.noTopMargin]} onPress={handlePickResolutionImages}>
-            <Text style={styles.ghostButtonText}>Pick after photos</Text>
-          </Pressable>
-        </View>
-        {resolutionImages.length ? (
-          <Text style={styles.meta}>
-            {resolutionImages.length} resolution photo{resolutionImages.length > 1 ? "s" : ""} selected
-          </Text>
         ) : null}
-        <Pressable
-          style={styles.primaryButton}
-          onPress={() => {
-            if (!requireAuth("Resolution")) return;
-            if (!resolutionImages.length) {
-              Alert.alert("Evidence required", "Add at least one after image before resolving.");
-              return;
-            }
-            resolveMutation.mutate();
-          }}
-        >
-          <Text style={styles.primaryButtonText}>
-            {resolveMutation.isPending ? "Submitting resolution..." : "Mark resolved with evidence"}
-          </Text>
-        </Pressable>
 
-        <TextInput
-          style={styles.input}
-          value={reopenReason}
-          onChangeText={setReopenReason}
-          placeholder="Reason to reopen"
-          placeholderTextColor={colors.slate500}
-        />
-        <Pressable
-          style={styles.ghostButton}
-          onPress={() => {
-            if (!requireAuth("Reopening")) return;
-            if (!reopenReason.trim()) {
-              Alert.alert("Reason required", "Add a reason before reopening.");
-              return;
-            }
-            reopenMutation.mutate();
-          }}
-        >
-          <Text style={styles.ghostButtonText}>
-            {reopenMutation.isPending ? "Reopening..." : "Reopen issue"}
-          </Text>
-        </Pressable>
+        <View style={styles.detailBlock}>
+          <Text style={styles.body}>{issue.description}</Text>
+        </View>
+
+        <View style={styles.engagementBar}>
+          <StatIconButton
+            icon={<ThumbsUp color={colors.civic} size={18} strokeWidth={2.2} />}
+            value={String(issue.upvote_count)}
+            accessibilityLabel="Upvote"
+            onPress={() => {
+              if (!requireAuth("Upvoting")) return;
+              voteMutation.mutate();
+            }}
+          />
+          <StatIconButton
+            icon={<MessageCircle color={colors.ink} size={18} strokeWidth={2.2} />}
+            value={String(issue.comment_count)}
+            accessibilityLabel="Comment"
+            onPress={() => commentInputRef.current?.focus()}
+          />
+          <StatIconButton
+            icon={<Camera color={colors.ink} size={18} strokeWidth={2.2} />}
+            value={String(issue.verification_count)}
+            accessibilityLabel="Verification stats"
+            onPress={() => undefined}
+          />
+          <IconButton
+            icon={<Share2 color={colors.ink} size={18} strokeWidth={2.2} />}
+            accessibilityLabel="Share"
+            onPress={handleShareIssue}
+          />
+          <IconButton
+            icon={<Ellipsis color={colors.ink} size={18} strokeWidth={2.2} />}
+            accessibilityLabel="More actions"
+            onPress={openActionSheet}
+          />
+          <IconButton
+            icon={<History color={colors.ink} size={18} strokeWidth={2.2} />}
+            accessibilityLabel="Updates"
+            onPress={jumpToUpdates}
+          />
+        </View>
       </View>
 
+      <View style={styles.sheet}>
+        <Text style={styles.sectionTitle}>Comments</Text>
+        <View style={styles.discussionComposer}>
+          <View style={styles.composerAvatar}>
+            <Text style={styles.composerAvatarText}>K</Text>
+          </View>
+          <View style={styles.composerMain}>
+            <TextInput
+              ref={commentInputRef}
+              style={styles.commentInput}
+              value={commentBody}
+              onChangeText={setCommentBody}
+              placeholder="Add a public comment"
+              placeholderTextColor={colors.slate500}
+              multiline
+            />
+            <Pressable
+              style={styles.commentSubmitButton}
+              onPress={() => {
+                if (!requireAuth("Commenting")) return;
+                if (!commentBody.trim()) {
+                  Alert.alert("Comment required", "Write a short public comment before submitting.");
+                  return;
+                }
+                commentMutation.mutate();
+              }}
+            >
+              <Text style={styles.commentSubmitText}>
+                {commentMutation.isPending ? "Posting..." : "Post"}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.discussionList}>
+          {discussionItems.length === 0 ? (
+            <Text style={styles.emptyText}>No public discussion yet.</Text>
+          ) : (
+            discussionItems.map((item) => (
+              <View key={item.id} style={styles.threadRow}>
+                <View style={styles.threadRail}>
+                  <View style={[styles.threadDot, item.kind === "verification" ? styles.verificationDot : null]} />
+                  <View style={styles.threadLine} />
+                </View>
+                <View style={styles.threadContent}>
+                  <View style={styles.threadHeader}>
+                    <Text style={styles.itemTitle}>{item.author}</Text>
+                    <Text style={styles.meta}>{formatTimestamp(item.created_at)}</Text>
+                  </View>
+                  {item.meta ? <Text style={styles.decision}>{item.meta}</Text> : null}
+                  <Text style={styles.threadBody}>{item.body}</Text>
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+      </View>
+
+      <Modal visible={isActionSheetOpen} animationType="fade" transparent onRequestClose={() => setIsActionSheetOpen(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setIsActionSheetOpen(false)}>
+          <Pressable style={styles.actionSheet} onPress={() => undefined}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sectionTitle}>Actions</Text>
+
+            <View style={styles.actionSheetBlock}>
+              <Text style={styles.actionSheetTitle}>Trusted verification note</Text>
+              <TextInput
+                style={styles.input}
+                value={verificationNote}
+                onChangeText={setVerificationNote}
+                placeholder="Add what you observed on site"
+                placeholderTextColor={colors.slate500}
+              />
+              <View style={styles.dualRow}>
+                <Pressable
+                  style={[styles.secondaryButton, styles.flexButton]}
+                  onPress={() => {
+                    if (!requireAuth("Verification")) return;
+                    verificationMutation.mutate("confirm");
+                    setIsActionSheetOpen(false);
+                  }}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    {verificationMutation.isPending ? "Submitting..." : "Issue is present"}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.ghostButton, styles.flexButton]}
+                  onPress={() => {
+                    if (!requireAuth("Verification")) return;
+                    verificationMutation.mutate("reject");
+                    setIsActionSheetOpen(false);
+                  }}
+                >
+                  <Text style={styles.ghostButtonText}>Issue is not present</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {canSubmitResolution ? (
+              <View style={styles.actionSheetBlock}>
+                <Text style={styles.actionSheetTitle}>Resolution</Text>
+                <TextInput
+                  style={styles.input}
+                  value={resolutionNote}
+                  onChangeText={setResolutionNote}
+                  placeholder="Describe what was fixed"
+                  placeholderTextColor={colors.slate500}
+                />
+                <View style={[styles.dualRow, styles.resolutionPhotoRow]}>
+                  <Pressable style={[styles.ghostButton, styles.flexButton, styles.noTopMargin]} onPress={handleCaptureResolutionImage}>
+                    <Text style={styles.ghostButtonText}>Take after photo</Text>
+                  </Pressable>
+                  <Pressable style={[styles.ghostButton, styles.flexButton, styles.noTopMargin]} onPress={handlePickResolutionImages}>
+                    <Text style={styles.ghostButtonText}>Choose photos</Text>
+                  </Pressable>
+                </View>
+                {resolutionImages.length ? (
+                  <Text style={styles.selectionText}>
+                    {resolutionImages.length} photo{resolutionImages.length > 1 ? "s" : ""} selected
+                  </Text>
+                ) : null}
+                <Pressable
+                  style={[styles.primaryButton, styles.resolveButton]}
+                  onPress={() => {
+                    if (!requireAuth("Resolution")) return;
+                    if (!resolutionImages.length) {
+                      Alert.alert("Evidence required", "Add at least one after image before resolving.");
+                      return;
+                    }
+                    resolveMutation.mutate();
+                    setIsActionSheetOpen(false);
+                  }}
+                >
+                  <Text style={styles.primaryButtonText}>
+                    {resolveMutation.isPending ? "Submitting resolution..." : "Mark as resolved"}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {canReopen ? (
+              <View style={[styles.actionSheetBlock, styles.warningComposerBlock]}>
+                <Text style={styles.actionSheetTitle}>Reopen report</Text>
+                <TextInput
+                  style={styles.input}
+                  value={reopenReason}
+                  onChangeText={setReopenReason}
+                  placeholder="Explain why this should be reopened"
+                  placeholderTextColor={colors.slate500}
+                />
+                <Pressable
+                  style={styles.warningButton}
+                  onPress={() => {
+                    if (!requireAuth("Reopening")) return;
+                    if (!reopenReason.trim()) {
+                      Alert.alert("Reason required", "Add a reason before reopening.");
+                      return;
+                    }
+                    reopenMutation.mutate();
+                    setIsActionSheetOpen(false);
+                  }}
+                >
+                  <Text style={styles.warningButtonText}>
+                    {reopenMutation.isPending ? "Reopening..." : "Reopen this report"}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {isModerator ? (
-        <SectionCard title="Moderator actions">
+        <View style={styles.sheet}>
+          <Text style={styles.sectionTitle}>Moderator actions</Text>
           <TextInput
             style={styles.input}
             value={moderationReason}
@@ -412,91 +568,77 @@ export function IssueDetailsScreen({ navigation, route }: IssueDetailsProps) {
           >
             <Text style={styles.ghostButtonText}>Mark duplicate</Text>
           </Pressable>
-        </SectionCard>
+        </View>
       ) : null}
 
-      <SectionCard title="Comments">
-        {issue.comments.length === 0 ? (
-          <Text style={styles.emptyText}>No public comments yet.</Text>
+      <View
+        style={styles.sheet}
+        onLayout={(event) => {
+          updatesOffsetRef.current = event.nativeEvent.layout.y;
+        }}
+      >
+        <Text style={styles.sectionTitle}>Updates</Text>
+        {updateItems.length === 0 ? (
+          <Text style={styles.emptyText}>No public updates yet.</Text>
         ) : (
-          issue.comments.map((comment: IssueComment) => (
-            <View key={comment.id} style={styles.itemRow}>
-              <Text style={styles.itemTitle}>{comment.author_name}</Text>
-              <Text style={styles.body}>{comment.body}</Text>
-              <Text style={styles.meta}>{formatTimestamp(comment.created_at)}</Text>
-            </View>
-          ))
-        )}
-      </SectionCard>
-
-      <SectionCard title="Verifications">
-        {issue.verifications.length === 0 ? (
-          <Text style={styles.emptyText}>No community verification yet.</Text>
-        ) : (
-          issue.verifications.map((verification: IssueVerification) => (
-            <View key={verification.id} style={styles.itemRow}>
-              <View style={styles.headerRow}>
-                <Text style={styles.itemTitle}>{verification.verifier_name}</Text>
-                <Text style={styles.decision}>{formatLabel(verification.decision)}</Text>
+          updateItems.map((item) => (
+            <View key={item.id} style={styles.updateRow}>
+              <View style={[styles.updateMarker, item.tone === "civic" ? styles.updateMarkerCivic : null]} />
+              <View style={styles.updateContent}>
+                <View style={styles.updateHeader}>
+                  <Text style={styles.updateTitle}>{item.title}</Text>
+                  <Text style={styles.meta}>{formatTimestamp(item.created_at)}</Text>
+                </View>
+                {item.meta ? <Text style={styles.updateMeta}>{item.meta}</Text> : null}
+                <Text style={styles.threadBody}>{item.body}</Text>
+                {item.images.length ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.imageRow} style={styles.inlineImageStrip}>
+                    {item.images.map((image) => (
+                      <Image key={image.id} source={{ uri: image.image }} style={styles.updateImage} />
+                    ))}
+                  </ScrollView>
+                ) : null}
               </View>
-              {verification.note ? <Text style={styles.body}>{verification.note}</Text> : null}
-              <Text style={styles.meta}>{formatTimestamp(verification.created_at)}</Text>
             </View>
           ))
         )}
-      </SectionCard>
-
-      <SectionCard title="Resolutions">
-        {issue.resolutions.length === 0 ? (
-          <Text style={styles.emptyText}>No resolution evidence yet.</Text>
-        ) : (
-          issue.resolutions.map((resolution: IssueResolution) => (
-            <View key={resolution.id} style={styles.itemRow}>
-              <Text style={styles.itemTitle}>{resolution.resolver_name}</Text>
-              <Text style={styles.meta}>{resolution.verification_confidence}% confidence</Text>
-              {resolution.note ? <Text style={styles.body}>{resolution.note}</Text> : null}
-              <Text style={styles.meta}>{formatTimestamp(resolution.created_at)}</Text>
-              <Text style={styles.meta}>{resolution.images.length} after photo(s)</Text>
-              {resolution.images.length ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.imageRow}>
-                  {resolution.images.map((image) => (
-                    <Image key={image.id} source={{ uri: image.image }} style={styles.issueImage} />
-                  ))}
-                </ScrollView>
-              ) : null}
-            </View>
-          ))
-        )}
-      </SectionCard>
-
-      <SectionCard title="Timeline">
-        {issue.events.map((event: IssueEvent) => (
-          <View key={event.id} style={styles.itemRow}>
-            <Text style={styles.itemTitle}>{formatLabel(event.event_type)}</Text>
-            <Text style={styles.meta}>{event.actor_name || "System"}</Text>
-            <Text style={styles.meta}>{formatTimestamp(event.created_at)}</Text>
-          </View>
-        ))}
-      </SectionCard>
+      </View>
     </Screen>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function StatIconButton({
+  icon,
+  value,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: ReactNode;
+  value: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
   return (
-    <View style={styles.metricCard}>
-      <Text style={styles.metricValue}>{value}</Text>
-      <Text style={styles.metricLabel}>{label}</Text>
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={styles.statIconButton} onPress={onPress}>
+      <View style={styles.iconButtonIcon}>{icon}</View>
+      <Text style={styles.statIconValue}>{value}</Text>
+    </Pressable>
   );
 }
 
-function SectionCard({ title, children }: { title: string; children: ReactNode }) {
+function IconButton({
+  icon,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: ReactNode;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
   return (
-    <View style={styles.sectionCard}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={styles.iconButton} onPress={onPress}>
+      <View style={styles.iconButtonIcon}>{icon}</View>
+    </Pressable>
   );
 }
 
@@ -505,120 +647,164 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
     alignItems: "center",
   },
+  issueSurface: {
+    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+    padding: 14,
+  },
+  postCommunityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  communityLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  communityLink: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.civic,
+  },
+  metaDot: {
+    fontSize: 12,
+    color: colors.slate500,
+  },
+  metaInline: {
+    fontSize: 12,
+    color: colors.slate500,
+  },
+  postTitle: {
+    marginTop: 10,
+    fontSize: 22,
+    lineHeight: 29,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  postMetaRow: {
+    marginTop: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  postLocationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  postLocationText: {
+    fontSize: 13,
+    color: colors.slate500,
+  },
+  statusInline: {
+    borderRadius: 999,
+    backgroundColor: colors.paper,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  statusInlineText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.slate600,
+    textTransform: "uppercase",
+  },
+  postContextLine: {
+    marginTop: 10,
+    fontSize: 12,
+    color: colors.slate500,
+  },
+  imageStrip: {
+    marginTop: 14,
+  },
+  detailBlock: {
+    marginTop: 14,
+  },
   card: {
     borderRadius: 16,
     backgroundColor: colors.white,
     padding: 16,
   },
-  section: {
-    marginTop: 16,
-  },
-  sectionCard: {
-    marginTop: 16,
-    borderRadius: 16,
-    backgroundColor: colors.white,
-    padding: 16,
-  },
-  headerRow: {
+  engagementBar: {
+    marginTop: 14,
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
+    alignItems: "flex-start",
+    gap: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.slate200,
   },
-  statusPill: {
-    borderRadius: 999,
-    backgroundColor: colors.civicTint,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    textTransform: "uppercase",
-    color: colors.civic,
-    fontSize: 12,
+  sheet: {
+    marginTop: 16,
+    borderRadius: 12,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+    padding: 14,
   },
   confidence: {
     color: colors.slate600,
     fontSize: 12,
   },
   body: {
-    marginTop: 8,
     fontSize: 15,
     color: colors.slate700,
-  },
-  location: {
-    marginTop: 10,
-    fontSize: 13,
-    color: colors.clay,
-  },
-  linkRow: {
-    marginTop: 8,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 8,
-  },
-  contextText: {
-    fontSize: 12,
-    color: colors.slate500,
-  },
-  contextChip: {
-    borderRadius: 999,
-    backgroundColor: colors.civicTint,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  contextChipText: {
-    color: colors.civic,
-    fontSize: 12,
-    fontWeight: "600",
+    lineHeight: 22,
   },
   imageRow: {
     gap: 12,
     paddingRight: 4,
   },
   issueImage: {
-    width: 220,
-    height: 160,
-    borderRadius: 16,
+    width: 252,
+    height: 184,
+    borderRadius: 12,
     backgroundColor: colors.slate200,
   },
-  metricRow: {
-    marginTop: 16,
-    flexDirection: "row",
-    gap: 12,
+  statIconButton: {
+    minWidth: 44,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    gap: 8,
   },
-  metricCard: {
-    flex: 1,
-    borderRadius: 12,
-    backgroundColor: colors.paper,
-    padding: 12,
+  iconButton: {
+    width: 44,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  metricValue: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: colors.ink,
-  },
-  metricLabel: {
-    marginTop: 4,
-    fontSize: 12,
-    color: colors.slate600,
-    textTransform: "uppercase",
-  },
-  shareButton: {
-    marginTop: 14,
-    alignSelf: "flex-start",
+  iconButtonIcon: {
+    width: 28,
+    height: 28,
     borderRadius: 14,
-    backgroundColor: colors.clayTint,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  shareButtonText: {
-    color: colors.clay,
-    fontWeight: "600",
+  statIconValue: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.slate600,
   },
   sectionTitle: {
     marginBottom: 12,
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "700",
     color: colors.ink,
+  },
+  composerBlock: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.slate200,
+  },
+  warningComposerBlock: {
+    borderTopColor: "rgba(180, 83, 9, 0.2)",
   },
   input: {
     marginTop: 12,
@@ -666,9 +852,35 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.ink,
   },
+  warningButton: {
+    marginTop: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.clay,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  warningButtonText: {
+    textAlign: "center",
+    fontWeight: "600",
+    color: colors.clay,
+  },
   dualRow: {
     flexDirection: "row",
     gap: 12,
+  },
+  resolutionPhotoRow: {
+    marginTop: 14,
+    marginBottom: 12,
+  },
+  resolveButton: {
+    marginTop: 14,
+  },
+  selectionText: {
+    marginTop: 0,
+    color: colors.civic,
+    fontSize: 12,
+    fontWeight: "600",
   },
   flexButton: {
     flex: 1,
@@ -677,27 +889,198 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   itemRow: {
-    borderTopWidth: 1,
-    borderTopColor: colors.slate200,
     paddingVertical: 12,
   },
+  threadRow: {
+    flexDirection: "row",
+    gap: 10,
+    paddingVertical: 12,
+  },
+  threadRail: {
+    width: 18,
+    alignItems: "center",
+  },
+  threadDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.slate300,
+  },
+  verificationDot: {
+    backgroundColor: colors.civic,
+  },
+  threadLine: {
+    marginTop: 4,
+    flex: 1,
+    width: 2,
+    borderRadius: 999,
+    backgroundColor: colors.slate200,
+  },
+  threadContent: {
+    flex: 1,
+    paddingBottom: 2,
+  },
+  threadHeader: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
   itemTitle: {
-    fontSize: 14,
-    fontWeight: "600",
+    fontSize: 13,
+    fontWeight: "700",
     color: colors.ink,
   },
   decision: {
-    fontSize: 12,
+    marginTop: 4,
+    fontSize: 11,
+    fontWeight: "700",
     textTransform: "uppercase",
     color: colors.civic,
   },
+  threadBody: {
+    marginTop: 6,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.slate700,
+  },
   meta: {
-    marginTop: 4,
     fontSize: 12,
     color: colors.slate500,
   },
   emptyText: {
     fontSize: 14,
     color: colors.slate600,
+  },
+  discussionList: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.slate200,
+  },
+  discussionComposer: {
+    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  composerAvatar: {
+    marginTop: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.civicTint,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  composerAvatarText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.civic,
+  },
+  composerMain: {
+    flex: 1,
+  },
+  commentInput: {
+    minHeight: 50,
+    borderRadius: 18,
+    backgroundColor: colors.paper,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: colors.ink,
+    textAlignVertical: "top",
+  },
+  commentSubmitButton: {
+    marginTop: 8,
+    alignSelf: "flex-end",
+    borderRadius: 999,
+    backgroundColor: colors.ink,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  commentSubmitText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.white,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.28)",
+    justifyContent: "flex-end",
+    padding: 16,
+  },
+  actionSheet: {
+    borderRadius: 24,
+    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 18,
+  },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 46,
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: colors.slate300,
+    marginBottom: 14,
+  },
+  actionSheetBlock: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.slate200,
+  },
+  actionSheetTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  inlineImageStrip: {
+    marginTop: 10,
+  },
+  updateRow: {
+    flexDirection: "row",
+    gap: 10,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.slate200,
+  },
+  updateMarker: {
+    marginTop: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.slate300,
+  },
+  updateMarkerCivic: {
+    backgroundColor: colors.civic,
+  },
+  updateContent: {
+    flex: 1,
+  },
+  updateHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  updateTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  updateMeta: {
+    marginTop: 4,
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.civic,
+    textTransform: "uppercase",
+  },
+  updateImage: {
+    width: 168,
+    height: 124,
+    borderRadius: 10,
+    backgroundColor: colors.slate200,
   },
 });

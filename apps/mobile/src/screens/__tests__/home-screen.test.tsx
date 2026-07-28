@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { createTestQueryClient } from "@/test-utils/query-client";
@@ -30,7 +30,7 @@ jest.mock("@/hooks/use-issues", () => ({
       results: [
         {
           id: 1,
-          title: "Pothole",
+          title: "Nearby pothole",
           description: "Large pothole",
           category: "pothole",
           severity: "medium",
@@ -44,8 +44,26 @@ jest.mock("@/hooks/use-issues", () => ({
           comment_count: 1,
           created_at: "2026-06-04T00:00:00Z",
         },
+        {
+          id: 2,
+          title: "Resolved streetlight",
+          description: "Fixed",
+          category: "broken_streetlight",
+          severity: "medium",
+          status: "resolved",
+          latitude: "28.6139",
+          longitude: "77.2090",
+          address: "New Delhi",
+          community_confidence: "91.00",
+          upvote_count: 1,
+          verification_count: 1,
+          comment_count: 0,
+          created_at: "2026-06-05T00:00:00Z",
+        },
       ],
     },
+    isRefetching: false,
+    refetch: jest.fn(),
   }),
 }));
 
@@ -58,8 +76,42 @@ describe("HomeScreen", () => {
       </QueryClientProvider>,
     );
 
-    expect(getByText("12 tracked issues")).toBeTruthy();
-    expect(getByText("8 open, 4 resolved")).toBeTruthy();
+    expect(getByText("12 tracked · 8 open · 4 resolved")).toBeTruthy();
     expect(getByText("Top reported categories")).toBeTruthy();
+  });
+
+  it("switches issue sections from the dropdown", () => {
+    const queryClient = createTestQueryClient();
+    const { getAllByText, getByLabelText, getByText, queryByText } = render(
+      <QueryClientProvider client={queryClient}>
+        <HomeScreen navigation={{ navigate: jest.fn() }} />
+      </QueryClientProvider>,
+    );
+
+    expect(getAllByText("Nearby issues").length).toBeGreaterThan(1);
+    expect(getByText("Nearby pothole")).toBeTruthy();
+    expect(queryByText("Resolved streetlight")).toBeNull();
+
+    fireEvent.press(getByLabelText("Home issue section"));
+    fireEvent.press(getByText("Recently resolved"));
+
+    expect(getAllByText("Recently resolved").length).toBeGreaterThan(1);
+    expect(getByText("Resolved streetlight")).toBeTruthy();
+    expect(queryByText("Nearby pothole")).toBeNull();
+  });
+
+  it("closes the issue section dropdown when tapping outside", () => {
+    const queryClient = createTestQueryClient();
+    const { getByLabelText, getByTestId, getByText, queryByText } = render(
+      <QueryClientProvider client={queryClient}>
+        <HomeScreen navigation={{ navigate: jest.fn() }} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.press(getByLabelText("Home issue section"));
+    expect(getByText("Recently resolved")).toBeTruthy();
+
+    fireEvent.press(getByTestId("home-section-dropdown-backdrop"));
+    expect(queryByText("Recently resolved")).toBeNull();
   });
 });

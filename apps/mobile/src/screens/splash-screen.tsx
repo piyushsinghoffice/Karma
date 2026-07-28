@@ -24,7 +24,7 @@ export function SplashScreen({ navigation }: Props) {
 
     const bootstrap = async () => {
       if (!token) {
-        navigation.replace("Main", { screen: "Home" });
+        navigation.replace("Main", { screen: "Chat" });
         return;
       }
 
@@ -41,7 +41,7 @@ export function SplashScreen({ navigation }: Props) {
         clearToken();
       }
 
-      navigation.replace("Main", { screen: "Home" });
+      navigation.replace("Main", { screen: "Chat" });
     };
 
     void bootstrap();

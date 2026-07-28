@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -74,8 +75,24 @@ export function SignupScreen({ navigation }: any) {
     socialSignupMutation.mutate(provider);
   }
 
+  function handleBackPress() {
+    if (navigation.canGoBack?.()) {
+      navigation.goBack();
+      return;
+    }
+    navigation.replace("Login");
+  }
+
   return (
-    <Screen title="Join Karma" subtitle="Create an account to participate in civic reporting.">
+    <Screen
+      title="Join Karma"
+      subtitle="Create an account to participate in civic reporting."
+      leftAction={{
+        icon: <ArrowLeft color={colors.ink} size={22} strokeWidth={2.4} />,
+        label: "Go back",
+        onPress: handleBackPress,
+      }}
+    >
       <View>
         <Text style={styles.sectionLabel}>Classic sign up</Text>
         <TextInput

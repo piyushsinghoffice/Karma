@@ -50,6 +50,7 @@ export type UserProfile = {
   id: number;
   email: string;
   full_name: string;
+  gender?: string;
   role: string;
   civic_karma: number;
   created_at: string;

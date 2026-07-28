@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react-native";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import { Screen } from "@/components/screen";
@@ -24,10 +25,23 @@ export function NotificationsScreen({ navigation }: any) {
     },
   });
 
+  function handleBackPress() {
+    if (navigation.canGoBack?.()) {
+      navigation.goBack();
+      return;
+    }
+    navigation.replace?.("Main", { screen: "Chat" });
+  }
+
   return (
     <Screen
       title="Notifications"
       subtitle="Issue updates, community activity, and resolution progress."
+      leftAction={{
+        icon: <ArrowLeft color={colors.ink} size={22} strokeWidth={2.4} />,
+        label: "Go back",
+        onPress: handleBackPress,
+      }}
       refreshing={isAuthenticated ? notificationsQuery.isRefetching : false}
       onRefresh={isAuthenticated ? () => notificationsQuery.refetch().then(() => undefined) : undefined}
     >

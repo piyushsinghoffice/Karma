@@ -1,13 +1,7 @@
 import { NavigatorScreenParams } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import {
-  ChartColumn,
-  CirclePlus,
-  House,
-  Map,
-  UserRound,
-} from "lucide-react-native";
+import { ChartColumn, Map, MessageCircle, UserRound } from "lucide-react-native";
 
 import { colors } from "@/theme";
 import { ConstituencyDetailsScreen } from "@/screens/constituency-details-screen";
@@ -17,17 +11,17 @@ import { HomeScreen } from "@/screens/home-screen";
 import { InsightsScreen } from "@/screens/insights-screen";
 import { IssueDetailsScreen } from "@/screens/issue-details-screen";
 import { LoginScreen } from "@/screens/login-screen";
-import { MapScreen } from "@/screens/map-screen";
 import { NotificationsScreen } from "@/screens/notifications-screen";
 import { ProfileScreen } from "@/screens/profile-screen";
 import { ReportIssueScreen } from "@/screens/report-issue-screen";
 import { RepresentativeDetailsScreen } from "@/screens/representative-details-screen";
+import { MapScreen } from "@/screens/map-screen";
 import { SignupScreen } from "@/screens/signup-screen";
 import { SplashScreen } from "@/screens/splash-screen";
 import { ResetPasswordConfirmScreen } from "@/screens/reset-password-confirm-screen";
 
 export type MainTabParamList = {
-  Home: undefined;
+  Chat: undefined;
   Insights: undefined;
   Map: undefined;
   Profile: undefined;
@@ -59,15 +53,22 @@ function MainTabs() {
         tabBarActiveTintColor: colors.civic,
         tabBarInactiveTintColor: colors.slate500,
         tabBarStyle: {
-          height: 68,
-          paddingTop: 8,
+          height: 84,
+          paddingTop: 10,
+          paddingBottom: 14,
+        },
+        tabBarItemStyle: {
           paddingBottom: 8,
+        },
+        tabBarLabelStyle: {
+          marginTop: 2,
+          marginBottom: 6,
         },
         tabBarIcon: ({ color, size }) => {
           const iconProps = { color, size: size ?? 20, strokeWidth: 2 };
           switch (route.name) {
-            case "Home":
-              return <House {...iconProps} />;
+            case "Chat":
+              return <MessageCircle {...iconProps} />;
             case "Insights":
               return <ChartColumn {...iconProps} />;
             case "Map":
@@ -75,12 +76,12 @@ function MainTabs() {
             case "Profile":
               return <UserRound {...iconProps} />;
             default:
-              return <House {...iconProps} />;
+              return <MessageCircle {...iconProps} />;
           }
         },
       })}
     >
-      <Tabs.Screen name="Home" component={HomeScreen} />
+      <Tabs.Screen name="Chat" component={HomeScreen} />
       <Tabs.Screen name="Insights" component={InsightsScreen} />
       <Tabs.Screen name="Map" component={MapScreen} />
       <Tabs.Screen name="Profile" component={ProfileScreen} />

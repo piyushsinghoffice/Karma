@@ -1,29 +1,31 @@
 import { useMemo, useState } from "react";
-import { NativeModules, Pressable, StyleSheet, Text, View } from "react-native";
-import { Bell, CirclePlus } from "lucide-react-native";
+import { NativeModules, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Bell, ChevronDown, CirclePlus, Search } from "lucide-react-native";
 import { WebView } from "react-native-webview";
 
 import { IssueCard } from "@/components/issue-card";
 import { Screen } from "@/components/screen";
+import { ISSUE_CATEGORIES } from "@/constants/issue-categories";
 import { useMapIssues } from "@/hooks/use-map-issues";
 import { colors } from "@/theme";
 import type { Issue } from "@/types";
 
 const CATEGORY_FILTERS = [
-  { key: "all", label: "All" },
-  { key: "pothole", label: "Pothole" },
-  { key: "garbage", label: "Garbage" },
-  { key: "broken_streetlight", label: "Streetlight" },
-  { key: "drainage", label: "Drainage" },
-];
+  { key: "all", label: "All categories" },
+  ...ISSUE_CATEGORIES,
+] as const;
 
 const STATUS_FILTERS = [
-  { key: "all", label: "All" },
+  { key: "all", label: "All statuses" },
   { key: "open", label: "Open" },
   { key: "verified", label: "Verified" },
+  { key: "acknowledged", label: "Acknowledged" },
+  { key: "in_progress", label: "In Progress" },
   { key: "resolved", label: "Resolved" },
   { key: "reopened", label: "Reopened" },
-];
+  { key: "closed", label: "Closed" },
+  { key: "rejected", label: "Rejected" },
+] as const;
 
 const LAYER_FILTERS = [
   { key: "markers", label: "Markers" },
@@ -32,6 +34,7 @@ const LAYER_FILTERS = [
 
 const DEFAULT_CENTER: [number, number] = [77.209, 28.6139];
 const MAPLIBRE_AVAILABLE = Boolean(NativeModules.MLRNModule);
+type FilterOption = { key: string; label: string };
 const MAP_STYLE = {
   version: 8,
   sources: {
@@ -55,6 +58,7 @@ export function MapScreen({ navigation }: any) {
   const [category, setCategory] = useState("all");
   const [status, setStatus] = useState("all");
   const [layerMode, setLayerMode] = useState<(typeof LAYER_FILTERS)[number]["key"]>("markers");
+  const [openDropdown, setOpenDropdown] = useState<"category" | "status" | null>(null);
   const issuesQuery = useMapIssues({ category, status });
   const { data } = issuesQuery;
   const issues = data?.results ?? [];
@@ -79,27 +83,27 @@ export function MapScreen({ navigation }: any) {
       refreshing={issuesQuery.isRefetching}
       onRefresh={() => issuesQuery.refetch().then(() => undefined)}
     >
-      <Text style={styles.sectionLabel}>Category</Text>
-      <View style={styles.filterWrap}>
-        {CATEGORY_FILTERS.map((item) => (
-          <FilterChip
-            key={item.key}
-            active={category === item.key}
-            label={item.label}
-            onPress={() => setCategory(item.key)}
-          />
-        ))}
-      </View>
-      <Text style={styles.sectionLabel}>Status</Text>
-      <View style={styles.filterWrap}>
-        {STATUS_FILTERS.map((item) => (
-          <FilterChip
-            key={item.key}
-            active={status === item.key}
-            label={item.label}
-            onPress={() => setStatus(item.key)}
-          />
-        ))}
+      {openDropdown ? (
+        <Pressable testID="map-filter-dropdown-backdrop" style={styles.dropdownBackdrop} onPress={() => setOpenDropdown(null)} />
+      ) : null}
+      <View style={[styles.dropdownGrid, openDropdown ? styles.dropdownGridOpen : null]}>
+        <FilterDropdown
+          label="Category"
+          options={CATEGORY_FILTERS}
+          selectedKey={category}
+          onSelect={setCategory}
+          open={openDropdown === "category"}
+          onOpenChange={(open) => setOpenDropdown(open ? "category" : null)}
+          searchable
+        />
+        <FilterDropdown
+          label="Status"
+          options={STATUS_FILTERS}
+          selectedKey={status}
+          onSelect={setStatus}
+          open={openDropdown === "status"}
+          onOpenChange={(open) => setOpenDropdown(open ? "status" : null)}
+        />
       </View>
       <Text style={styles.sectionLabel}>Layer</Text>
       <View style={styles.filterWrap}>
@@ -113,10 +117,6 @@ export function MapScreen({ navigation }: any) {
         ))}
       </View>
       <View style={styles.mapCard}>
-        <Text style={styles.mapHeading}>Public issue map</Text>
-        <Text style={styles.mapSubheading}>
-          {issues.length} issues in current filter • {layerMode === "heatmap" ? "density view" : "individual markers"}
-        </Text>
         {MapLibre ? (
           <MapLibre.MapView
             style={styles.mapCanvas}
@@ -182,10 +182,6 @@ export function MapScreen({ navigation }: any) {
           </MapLibre.MapView>
         ) : (
           <View style={styles.mapFallback}>
-            <Text style={styles.mapFallbackTitle}>Interactive map fallback</Text>
-            <Text style={styles.mapFallbackBody}>
-              Expo Go cannot load the native MapLibre module, so Karma uses an embedded OpenStreetMap view during development.
-            </Text>
             <WebView
               originWhitelist={["*"]}
               source={{ html: buildWebMapHtml(issues, mapCenter, layerMode) }}
@@ -217,6 +213,94 @@ function FilterChip({ label, active, onPress }: { label: string; active: boolean
     <Pressable style={[styles.filterChip, active ? styles.filterChipActive : null]} onPress={onPress}>
       <Text style={[styles.filterText, active ? styles.filterTextActive : null]}>{label}</Text>
     </Pressable>
+  );
+}
+
+function FilterDropdown({
+  label,
+  options,
+  selectedKey,
+  onSelect,
+  open,
+  onOpenChange,
+  searchable = false,
+}: {
+  label: string;
+  options: readonly FilterOption[];
+  selectedKey: string;
+  onSelect: (key: string) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  searchable?: boolean;
+}) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const selected = options.find((option) => option.key === selectedKey) ?? options[0];
+  const filteredOptions = searchable
+    ? options.filter((option) => option.label.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    : options;
+
+  function setOpen(nextOpen: boolean) {
+    if (!nextOpen) {
+      setSearchQuery("");
+    }
+    onOpenChange(nextOpen);
+  }
+
+  return (
+    <View style={[styles.dropdownBlock, open ? styles.dropdownBlockOpen : null]}>
+      <Text style={styles.sectionLabel}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label} filter`}
+        style={styles.dropdownButton}
+        onPress={() => setOpen(!open)}
+      >
+        <Text style={styles.dropdownButtonText}>{selected.label}</Text>
+        <ChevronDown size={18} color={colors.slate600} />
+      </Pressable>
+      {open ? (
+        <View style={styles.dropdownMenu}>
+          {searchable ? (
+            <View style={styles.dropdownSearch}>
+              <Search size={16} color={colors.slate500} />
+              <TextInput
+                accessibilityLabel={`${label} search`}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="Search categories"
+                placeholderTextColor={colors.slate500}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                style={styles.dropdownSearchInput}
+              />
+            </View>
+          ) : null}
+          <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={styles.dropdownMenuContent}>
+            {filteredOptions.length ? (
+              filteredOptions.map((option) => (
+                <Pressable
+                  key={option.key}
+                  accessibilityRole="button"
+                  style={[styles.dropdownOption, selectedKey === option.key ? styles.dropdownOptionActive : null]}
+                  onPress={() => {
+                    onSelect(option.key);
+                    setOpen(false);
+                  }}
+                >
+                  <Text style={[styles.dropdownOptionText, selectedKey === option.key ? styles.dropdownOptionTextActive : null]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              ))
+            ) : (
+              <View style={styles.dropdownEmptyOption}>
+                <Text style={styles.dropdownEmptyText}>No categories found</Text>
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -360,6 +444,107 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 10,
   },
+  dropdownGrid: {
+    marginBottom: 12,
+    gap: 12,
+  },
+  dropdownGridOpen: {
+    zIndex: 60,
+    elevation: 12,
+  },
+  dropdownBackdrop: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: -1600,
+    left: 0,
+    zIndex: 20,
+    elevation: 6,
+  },
+  dropdownBlock: {
+    position: "relative",
+  },
+  dropdownBlockOpen: {
+    zIndex: 50,
+    elevation: 10,
+  },
+  dropdownButton: {
+    zIndex: 30,
+    elevation: 12,
+    minHeight: 50,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.slate300,
+    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  dropdownButtonText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.ink,
+  },
+  dropdownMenu: {
+    position: "absolute",
+    top: 82,
+    left: 0,
+    right: 0,
+    zIndex: 40,
+    elevation: 14,
+    marginTop: 8,
+    marginBottom: 4,
+    maxHeight: 260,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+    backgroundColor: colors.white,
+    overflow: "hidden",
+  },
+  dropdownMenuContent: {
+    paddingVertical: 0,
+  },
+  dropdownSearch: {
+    minHeight: 46,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.slate200,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  dropdownSearchInput: {
+    flex: 1,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  dropdownOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.slate200,
+  },
+  dropdownOptionActive: {
+    backgroundColor: colors.civicTint,
+  },
+  dropdownOptionText: {
+    fontSize: 14,
+    color: colors.ink,
+  },
+  dropdownOptionTextActive: {
+    fontWeight: "700",
+    color: colors.civic,
+  },
+  dropdownEmptyOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  dropdownEmptyText: {
+    fontSize: 14,
+    color: colors.slate500,
+  },
   filterChip: {
     borderRadius: 999,
     borderWidth: 1,
@@ -384,47 +569,23 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     borderRadius: 24,
     backgroundColor: colors.white,
-    padding: 20,
-  },
-  mapHeading: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: colors.ink,
-  },
-  mapSubheading: {
-    marginTop: 6,
-    fontSize: 13,
-    color: colors.slate600,
+    padding: 12,
   },
   mapCanvas: {
-    marginTop: 16,
     height: 240,
     borderRadius: 20,
     overflow: "hidden",
   },
   mapFallback: {
-    marginTop: 16,
-    minHeight: 320,
+    height: 240,
     borderRadius: 20,
     borderWidth: 1,
     borderColor: colors.slate200,
     backgroundColor: colors.paper,
-    padding: 20,
-    justifyContent: "center",
-  },
-  mapFallbackTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: colors.ink,
-  },
-  mapFallbackBody: {
-    marginTop: 8,
-    marginBottom: 14,
-    color: colors.slate600,
-    lineHeight: 20,
+    overflow: "hidden",
   },
   webMap: {
-    height: 240,
+    flex: 1,
     borderRadius: 20,
     overflow: "hidden",
   },

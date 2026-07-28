@@ -163,6 +163,7 @@ ACCOUNT_EMAIL_VERIFICATION = "optional"
 ACCOUNT_SIGNUP_FIELDS = ["email*", "full_name*", "password1*", "password2*"]
 REST_AUTH = {
     "USE_JWT": False,
+    "SESSION_LOGIN": False,
     "REGISTER_SERIALIZER": "apps.accounts.serializers.RegisterSerializer",
 }
 

@@ -13,7 +13,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
       Splash: "splash",
       Main: {
         screens: {
-          Home: "",
+          Chat: "",
           Insights: "insights",
           Map: "map",
           Profile: "profile",

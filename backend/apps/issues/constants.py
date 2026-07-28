@@ -10,6 +10,12 @@ class IssueCategory(models.TextChoices):
     DRAINAGE = "drainage", "Drainage"
     BROKEN_FOOTPATH = "broken_footpath", "Broken Footpath"
     ILLEGAL_DUMPING = "illegal_dumping", "Illegal Dumping"
+    OPEN_MANHOLE = "open_manhole", "Open Manhole"
+    TRAFFIC_SIGNAL = "traffic_signal", "Traffic Signal"
+    PUBLIC_TOILET = "public_toilet", "Public Toilet"
+    PARK_DAMAGE = "park_damage", "Park Damage"
+    ENCROACHMENT = "encroachment", "Encroachment"
+    STRAY_ANIMALS = "stray_animals", "Stray Animals"
     OTHER = "other", "Other"
 
 

@@ -41,7 +41,7 @@ describe("linking configuration", () => {
     });
   });
 
-  it("maps root path to the home tab", () => {
+  it("maps root path to the chat tab", () => {
     const state = getStateFromPath("", linking.config);
 
     expect(state).toEqual({
@@ -51,7 +51,7 @@ describe("linking configuration", () => {
           state: {
             routes: [
               {
-                name: "Home",
+                name: "Chat",
                 path: "",
               },
             ],

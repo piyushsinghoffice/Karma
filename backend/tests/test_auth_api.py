@@ -3,6 +3,7 @@ from unittest.mock import patch
 import pytest
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 
@@ -20,6 +21,23 @@ def test_user_registration_creates_account(client):
     )
     assert response.status_code in {status.HTTP_201_CREATED, status.HTTP_204_NO_CONTENT}
     assert User.objects.filter(email="new@example.com").exists()
+
+
+@pytest.mark.django_db
+def test_user_registration_accepts_json_without_csrf_token():
+    client = APIClient(enforce_csrf_checks=True)
+    response = client.post(
+        reverse("rest_register"),
+        data={
+            "email": "json-new@example.com",
+            "password1": "StrongPassword123",
+            "password2": "StrongPassword123",
+            "full_name": "JSON User",
+        },
+        format="json",
+    )
+    assert response.status_code in {status.HTTP_201_CREATED, status.HTTP_204_NO_CONTENT}
+    assert User.objects.filter(email="json-new@example.com").exists()
 
 
 @pytest.mark.django_db

@@ -59,7 +59,7 @@ describe("LoginScreen", () => {
 
   it("signs in with email credentials and stores the session", async () => {
     const queryClient = createTestQueryClient();
-    const navigation = { navigate: jest.fn(), replace: jest.fn() };
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
     const { getByPlaceholderText, getByText } = render(
       <QueryClientProvider client={queryClient}>
         <LoginScreen navigation={navigation} />
@@ -76,5 +76,20 @@ describe("LoginScreen", () => {
       expect(mockSetSession).toHaveBeenCalledWith("session-token", expect.objectContaining({ id: 3 }));
       expect(navigation.replace).toHaveBeenCalledWith("Main");
     });
+  });
+
+  it("goes back from the header action", async () => {
+    const queryClient = createTestQueryClient();
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
+    const { getByLabelText } = render(
+      <QueryClientProvider client={queryClient}>
+        <LoginScreen navigation={navigation} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.press(getByLabelText("Go back"));
+
+    expect(navigation.goBack).toHaveBeenCalled();
+    expect(navigation.replace).not.toHaveBeenCalled();
   });
 });

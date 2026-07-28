@@ -8,33 +8,30 @@ import {
   requestMediaLibraryPermissionsAsync,
 } from "expo-image-picker";
 import * as Location from "expo-location";
-import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ArrowLeft, ChevronDown, Search } from "lucide-react-native";
+import { useRef, useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 
 import { Screen } from "@/components/screen";
+import { ISSUE_CATEGORIES } from "@/constants/issue-categories";
 import { createIssue } from "@/lib/api";
 import { useSessionStore } from "@/store/session-store";
 import { colors } from "@/theme";
 
-const ISSUE_CATEGORIES = [
-  { key: "pothole", label: "Pothole" },
-  { key: "road_damage", label: "Road Damage" },
-  { key: "garbage", label: "Garbage" },
-  { key: "broken_streetlight", label: "Broken Streetlight" },
-  { key: "water_leakage", label: "Water Leakage" },
-  { key: "drainage", label: "Drainage" },
-  { key: "broken_footpath", label: "Broken Footpath" },
-  { key: "illegal_dumping", label: "Illegal Dumping" },
-  { key: "other", label: "Other" },
-] as const;
+const CATEGORY_DROPDOWN_MAX_HEIGHT = 260;
 
 export function ReportIssueScreen({ navigation }: any) {
+  const { height: windowHeight } = useWindowDimensions();
+  const categoryDropdownRef = useRef<View>(null);
   const isAuthenticated = useSessionStore((state) => state.isAuthenticated);
   const token = useSessionStore((state) => state.token);
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<string>("pothole");
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
+  const [categoryDropdownDirection, setCategoryDropdownDirection] = useState<"down" | "up">("down");
+  const [categorySearch, setCategorySearch] = useState("");
   const [images, setImages] = useState<ImagePickerAsset[]>([]);
   const [location, setLocation] = useState<{
     latitude: number;
@@ -154,8 +151,50 @@ export function ReportIssueScreen({ navigation }: any) {
     createIssueMutation.mutate();
   }
 
+  function handleBackPress() {
+    if (navigation.canGoBack?.()) {
+      navigation.goBack();
+      return;
+    }
+    navigation.replace?.("Main", { screen: "Chat" });
+  }
+
+  const selectedCategory = ISSUE_CATEGORIES.find((item) => item.key === category) ?? ISSUE_CATEGORIES[0];
+  const filteredCategories = ISSUE_CATEGORIES.filter((item) =>
+    item.label.toLowerCase().includes(categorySearch.trim().toLowerCase()),
+  );
+
+  function closeCategoryDropdown() {
+    setCategoryDropdownOpen(false);
+    setCategorySearch("");
+  }
+
+  function openCategoryDropdown() {
+    setCategoryDropdownOpen(true);
+    const field = categoryDropdownRef.current;
+    if (!field?.measureInWindow) {
+      setCategoryDropdownDirection("down");
+      return;
+    }
+
+    field.measureInWindow((_x, y, _width, height) => {
+      const spaceBelow = windowHeight - y - height;
+      const spaceAbove = y;
+      const shouldOpenDown = spaceBelow >= CATEGORY_DROPDOWN_MAX_HEIGHT + 16 || spaceBelow >= spaceAbove;
+      setCategoryDropdownDirection(shouldOpenDown ? "down" : "up");
+    });
+  }
+
   return (
-    <Screen title="Report an issue" subtitle="Capture the problem, location, and evidence in under 30 seconds.">
+    <Screen
+      title="Report an issue"
+      subtitle="Capture the problem, location, and evidence in under 30 seconds."
+      leftAction={{
+        icon: <ArrowLeft color={colors.ink} size={22} strokeWidth={2.4} />,
+        label: "Go back",
+        onPress: handleBackPress,
+      }}
+    >
       {!isAuthenticated ? (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>
@@ -179,20 +218,84 @@ export function ReportIssueScreen({ navigation }: any) {
         value={description}
         onChangeText={setDescription}
       />
-      <Text style={styles.sectionLabel}>Category</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
-        {ISSUE_CATEGORIES.map((item) => (
+      <View
+        ref={categoryDropdownRef}
+        style={[styles.categoryDropdownBlock, categoryDropdownOpen ? styles.categoryDropdownBlockOpen : null]}
+      >
+        {categoryDropdownOpen ? (
           <Pressable
-            key={item.key}
-            style={[styles.categoryChip, category === item.key ? styles.categoryChipActive : null]}
-            onPress={() => setCategory(item.key)}
+            testID="report-category-dropdown-backdrop"
+            style={styles.categoryDropdownBackdrop}
+            onPress={closeCategoryDropdown}
+          />
+        ) : null}
+        <Text style={styles.sectionLabel}>Category</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Issue category"
+          style={styles.categoryDropdownButton}
+          onPress={() => {
+            if (categoryDropdownOpen) {
+              closeCategoryDropdown();
+              return;
+            }
+            openCategoryDropdown();
+          }}
+        >
+          <Text style={styles.categoryDropdownButtonText}>{selectedCategory.label}</Text>
+          <ChevronDown size={18} color={colors.slate600} />
+        </Pressable>
+        {categoryDropdownOpen ? (
+          <View
+            style={[
+              styles.categoryDropdownMenu,
+              categoryDropdownDirection === "up" ? styles.categoryDropdownMenuUp : styles.categoryDropdownMenuDown,
+            ]}
           >
-            <Text style={[styles.categoryChipText, category === item.key ? styles.categoryChipTextActive : null]}>
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+            <View style={styles.categoryDropdownSearch}>
+              <Search size={16} color={colors.slate500} />
+              <TextInput
+                accessibilityLabel="Category search"
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="Search categories"
+                placeholderTextColor={colors.slate500}
+                value={categorySearch}
+                onChangeText={setCategorySearch}
+                style={styles.categoryDropdownSearchInput}
+              />
+            </View>
+            <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={styles.categoryDropdownMenuContent}>
+              {filteredCategories.length ? (
+                filteredCategories.map((item) => (
+                  <Pressable
+                    key={item.key}
+                    accessibilityRole="button"
+                    style={[styles.categoryDropdownOption, category === item.key ? styles.categoryDropdownOptionActive : null]}
+                    onPress={() => {
+                      setCategory(item.key);
+                      closeCategoryDropdown();
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryDropdownOptionText,
+                        category === item.key ? styles.categoryDropdownOptionTextActive : null,
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                ))
+              ) : (
+                <View style={styles.categoryDropdownEmptyOption}>
+                  <Text style={styles.categoryDropdownEmptyText}>No categories found</Text>
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        ) : null}
+      </View>
       <View style={styles.dualRow}>
         <Pressable style={[styles.button, styles.dashedButton, styles.flexButton]} onPress={handleCaptureImage}>
           <Text style={styles.civicButtonText}>Capture photo</Text>
@@ -258,29 +361,104 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     color: colors.slate600,
   },
-  categoryRow: {
-    gap: 10,
-    paddingBottom: 12,
+  categoryDropdownBlock: {
+    position: "relative",
+    marginBottom: 12,
   },
-  categoryChip: {
-    borderRadius: 999,
+  categoryDropdownBlockOpen: {
+    zIndex: 50,
+    elevation: 10,
+  },
+  categoryDropdownBackdrop: {
+    position: "absolute",
+    top: -1000,
+    right: -40,
+    bottom: -1600,
+    left: -40,
+    zIndex: 20,
+    elevation: 10,
+  },
+  categoryDropdownButton: {
+    zIndex: 30,
+    elevation: 12,
+    minHeight: 50,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.slate300,
     backgroundColor: colors.white,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  categoryChipActive: {
-    borderColor: colors.civic,
+  categoryDropdownButtonText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.ink,
+  },
+  categoryDropdownMenu: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    zIndex: 40,
+    elevation: 14,
+    maxHeight: CATEGORY_DROPDOWN_MAX_HEIGHT,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+    backgroundColor: colors.white,
+    overflow: "hidden",
+  },
+  categoryDropdownMenuDown: {
+    top: 82,
+    marginTop: 8,
+  },
+  categoryDropdownMenuUp: {
+    bottom: 58,
+    marginBottom: 8,
+  },
+  categoryDropdownSearch: {
+    minHeight: 46,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.slate200,
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  categoryDropdownSearchInput: {
+    flex: 1,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  categoryDropdownMenuContent: {
+    paddingVertical: 0,
+  },
+  categoryDropdownOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.slate200,
+  },
+  categoryDropdownOptionActive: {
     backgroundColor: colors.civicTint,
   },
-  categoryChipText: {
+  categoryDropdownOptionText: {
+    fontSize: 14,
     color: colors.ink,
-    fontSize: 13,
-    fontWeight: "500",
   },
-  categoryChipTextActive: {
+  categoryDropdownOptionTextActive: {
+    fontWeight: "700",
     color: colors.civic,
+  },
+  categoryDropdownEmptyOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  categoryDropdownEmptyText: {
+    fontSize: 14,
+    color: colors.slate500,
   },
   button: {
     marginBottom: 12,

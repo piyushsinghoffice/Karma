@@ -84,18 +84,29 @@ describe("IssueDetailsScreen", () => {
   it("shares links and opens constituency details from issue context", async () => {
     const shareSpy = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" });
     const queryClient = createTestQueryClient();
-    const navigation = { navigate: jest.fn() };
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
 
-    const { getByText } = render(
+    const { getByLabelText, getByText, queryByText } = render(
       <QueryClientProvider client={queryClient}>
         <IssueDetailsScreen navigation={navigation} route={{ params: { issueId: 11 } }} />
       </QueryClientProvider>,
     );
 
+    fireEvent.press(getByLabelText("Go back"));
     fireEvent.press(getByText("New Delhi Central"));
-    fireEvent.press(getByText("Share public link"));
+    fireEvent.press(getByLabelText("Share"));
+
+    expect(getByText("Comments")).toBeTruthy();
+    expect(getByLabelText("More actions")).toBeTruthy();
+    expect(getByLabelText("Verification stats")).toBeTruthy();
+    expect(getByLabelText("Updates")).toBeTruthy();
+    expect(getByText("The crossing goes fully dark after sunset.")).toBeTruthy();
+    expect(getByText("Trusted Volunteer")).toBeTruthy();
+    expect(queryByText("Comment")).toBeNull();
+    expect(queryByText("Reopen this report")).toBeNull();
 
     await waitFor(() => {
+      expect(navigation.goBack).toHaveBeenCalled();
       expect(navigation.navigate).toHaveBeenCalledWith("ConstituencyDetails", { constituencyId: 4 });
       expect(shareSpy).toHaveBeenCalledWith(
         expect.objectContaining({

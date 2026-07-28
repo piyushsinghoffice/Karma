@@ -39,7 +39,7 @@ jest.mock("@/store/session-store", () => ({
 describe("NotificationsScreen", () => {
   it("marks unread notifications and opens the linked issue", async () => {
     const queryClient = createTestQueryClient();
-    const navigation = { navigate: jest.fn() };
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
     const { getByText } = render(
       <QueryClientProvider client={queryClient}>
         <NotificationsScreen navigation={navigation} />
@@ -52,5 +52,20 @@ describe("NotificationsScreen", () => {
       expect(mockMarkNotificationRead).toHaveBeenCalledWith(7, "session-token");
       expect(navigation.navigate).toHaveBeenCalledWith("IssueDetails", { issueId: 11 });
     });
+  });
+
+  it("goes back from the header action", () => {
+    const queryClient = createTestQueryClient();
+    const navigation = { canGoBack: jest.fn(() => true), goBack: jest.fn(), navigate: jest.fn(), replace: jest.fn() };
+    const { getByLabelText } = render(
+      <QueryClientProvider client={queryClient}>
+        <NotificationsScreen navigation={navigation} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.press(getByLabelText("Go back"));
+
+    expect(navigation.goBack).toHaveBeenCalled();
+    expect(navigation.replace).not.toHaveBeenCalled();
   });
 });

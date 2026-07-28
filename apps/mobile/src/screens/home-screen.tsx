@@ -1,5 +1,6 @@
-import { StyleSheet, Text, View } from "react-native";
-import { Bell, CirclePlus } from "lucide-react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Bell, ChevronDown, CirclePlus } from "lucide-react-native";
 
 import { IssueCard } from "@/components/issue-card";
 import { Screen } from "@/components/screen";
@@ -10,7 +11,16 @@ import { colors } from "@/theme";
 import type { AnalyticsOverview } from "@/types";
 import type { Issue } from "@/types";
 
+const ISSUE_SECTIONS = [
+  { key: "nearby", label: "Nearby issues" },
+  { key: "trending", label: "Trending now" },
+  { key: "resolved", label: "Recently resolved" },
+] as const;
+
+type IssueSectionKey = (typeof ISSUE_SECTIONS)[number]["key"];
+
 export function HomeScreen({ navigation }: any) {
+  const [selectedSection, setSelectedSection] = useState<IssueSectionKey>("nearby");
   const issuesQuery = useIssues();
   const analyticsQuery = useAnalyticsOverview();
   const { data } = issuesQuery;
@@ -21,6 +31,12 @@ export function HomeScreen({ navigation }: any) {
     .slice(0, 3);
   const recentlyResolved = issues.filter((issue) => issue.status === "resolved" || issue.status === "closed").slice(0, 3);
   const nearby = issues.filter((issue) => issue.status !== "resolved" && issue.status !== "closed").slice(0, 5);
+  const selectedIssues = {
+    nearby,
+    trending,
+    resolved: recentlyResolved,
+  }[selectedSection];
+  const selectedLabel = ISSUE_SECTIONS.find((section) => section.key === selectedSection)?.label ?? "Nearby issues";
 
   return (
     <Screen
@@ -39,19 +55,17 @@ export function HomeScreen({ navigation }: any) {
       refreshing={issuesQuery.isRefetching || analyticsQuery.isRefetching}
       onRefresh={() => Promise.all([issuesQuery.refetch(), analyticsQuery.refetch()]).then(() => undefined)}
     >
-      <View style={styles.summaryCard}>
-        <Text style={styles.summaryLabel}>Public feed</Text>
-        <Text style={styles.summaryValue}>{analytics?.total_issues ?? data?.count ?? 0} tracked issues</Text>
-        <Text style={styles.summaryMeta}>
+      <View style={styles.feedHeader}>
+        <Text style={styles.feedTitle}>Public feed</Text>
+        <Text style={styles.feedMeta}>
           {analytics
-            ? `${analytics.open_issues} open, ${analytics.resolved_issues} resolved`
+            ? `${analytics.total_issues} tracked · ${analytics.open_issues} open · ${analytics.resolved_issues} resolved`
             : `${data?.count ?? 0} visible issues in the current feed`}
         </Text>
       </View>
       <AnalyticsOverviewCard analytics={analytics} />
-      <IssueSection title="Nearby issues" issues={nearby} navigation={navigation} />
-      <IssueSection title="Trending now" issues={trending} navigation={navigation} />
-      <IssueSection title="Recently resolved" issues={recentlyResolved} navigation={navigation} />
+      <IssueSectionDropdown selectedKey={selectedSection} onSelect={setSelectedSection} />
+      <IssueSection title={selectedLabel} issues={selectedIssues} navigation={navigation} />
     </Screen>
   );
 }
@@ -119,34 +133,76 @@ function IssueSection({ title, issues, navigation }: { title: string; issues: Is
   );
 }
 
+function IssueSectionDropdown({
+  selectedKey,
+  onSelect,
+}: {
+  selectedKey: IssueSectionKey;
+  onSelect: (key: IssueSectionKey) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = ISSUE_SECTIONS.find((section) => section.key === selectedKey) ?? ISSUE_SECTIONS[0];
+
+  return (
+    <View style={[styles.sectionSelector, open ? styles.dropdownBlockOpen : null]}>
+      {open ? (
+        <Pressable testID="home-section-dropdown-backdrop" style={styles.dropdownOutsideLayer} onPress={() => setOpen(false)} />
+      ) : null}
+      <Text style={styles.sectionSelectorLabel}>Show</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Home issue section"
+        style={styles.dropdownButton}
+        onPress={() => setOpen((current) => !current)}
+      >
+        <Text style={styles.dropdownButtonText}>{selected.label}</Text>
+        <ChevronDown size={18} color={colors.slate600} />
+      </Pressable>
+      {open ? (
+        <View style={styles.dropdownMenu}>
+          {ISSUE_SECTIONS.map((section) => (
+            <Pressable
+              key={section.key}
+              accessibilityRole="button"
+              style={[styles.dropdownOption, selectedKey === section.key ? styles.dropdownOptionActive : null]}
+              onPress={() => {
+                onSelect(section.key);
+                setOpen(false);
+              }}
+            >
+              <Text style={[styles.dropdownOptionText, selectedKey === section.key ? styles.dropdownOptionTextActive : null]}>
+                {section.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  summaryCard: {
+  feedHeader: {
     marginBottom: 16,
-    borderRadius: 16,
-    backgroundColor: colors.white,
-    padding: 16,
+    paddingHorizontal: 2,
   },
-  summaryLabel: {
-    fontSize: 12,
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-    color: colors.slate500,
-  },
-  summaryValue: {
-    marginTop: 8,
-    fontSize: 24,
-    fontWeight: "600",
+  feedTitle: {
+    fontSize: 15,
+    fontWeight: "700",
     color: colors.ink,
   },
-  summaryMeta: {
-    marginTop: 6,
+  feedMeta: {
+    marginTop: 4,
+    fontSize: 13,
     color: colors.slate600,
   },
   analyticsCard: {
     marginBottom: 16,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.white,
-    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+    padding: 14,
   },
   analyticsRow: {
     flexDirection: "row",
@@ -154,7 +210,7 @@ const styles = StyleSheet.create({
   },
   metricChip: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 12,
     padding: 14,
   },
   metricChipCivic: {
@@ -176,8 +232,8 @@ const styles = StyleSheet.create({
   analyticsTitle: {
     marginTop: 16,
     marginBottom: 10,
-    fontSize: 15,
-    fontWeight: "600",
+    fontSize: 14,
+    fontWeight: "700",
     color: colors.ink,
   },
   categoryRow: {
@@ -189,7 +245,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: colors.paper,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 7,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -206,16 +262,89 @@ const styles = StyleSheet.create({
   section: {
     marginTop: 8,
   },
-  sectionTitle: {
-    marginBottom: 10,
-    fontSize: 16,
+  sectionSelector: {
+    marginBottom: 12,
+  },
+  dropdownBlockOpen: {
+    zIndex: 50,
+    elevation: 10,
+  },
+  sectionSelectorLabel: {
+    marginBottom: 8,
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.slate600,
+  },
+  dropdownButton: {
+    zIndex: 30,
+    elevation: 12,
+    minHeight: 50,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+    backgroundColor: colors.white,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  dropdownButtonText: {
+    fontSize: 15,
     fontWeight: "600",
+    color: colors.ink,
+  },
+  dropdownMenu: {
+    position: "absolute",
+    top: 82,
+    left: 0,
+    right: 0,
+    zIndex: 40,
+    elevation: 14,
+    marginTop: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+    backgroundColor: colors.white,
+    overflow: "hidden",
+  },
+  dropdownOutsideLayer: {
+    position: "absolute",
+    top: -1000,
+    right: -40,
+    bottom: -1000,
+    left: -40,
+    zIndex: 20,
+    elevation: 10,
+  },
+  dropdownOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.slate200,
+  },
+  dropdownOptionActive: {
+    backgroundColor: colors.civicTint,
+  },
+  dropdownOptionText: {
+    fontSize: 14,
+    color: colors.ink,
+  },
+  dropdownOptionTextActive: {
+    fontWeight: "700",
+    color: colors.civic,
+  },
+  sectionTitle: {
+    marginBottom: 12,
+    fontSize: 16,
+    fontWeight: "700",
     color: colors.ink,
   },
   emptyCard: {
     marginBottom: 12,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.slate200,
     padding: 16,
   },
   emptyText: {

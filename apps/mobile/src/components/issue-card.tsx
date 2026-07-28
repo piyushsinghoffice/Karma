@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { MessageCircle, ShieldCheck, Triangle } from "lucide-react-native";
 
 import { formatLabel, formatRelativeTime } from "@/lib/format";
 import { colors } from "@/theme";
@@ -10,22 +11,37 @@ type Props = {
 };
 
 export function IssueCard({ issue, onPress }: Props) {
+  const previewImage = issue.images?.[0]?.image;
+
   return (
     <Pressable onPress={onPress} style={styles.card}>
+      <View style={styles.metaHeader}>
+        <Text style={styles.communityText}>{formatLabel(issue.category)}</Text>
+        <Text style={styles.metaDot}>•</Text>
+        <Text style={styles.metaText}>{formatRelativeTime(issue.created_at)}</Text>
+      </View>
+      {previewImage ? <Image source={{ uri: previewImage }} style={styles.previewImage} /> : null}
       <View style={styles.header}>
         <Text style={styles.title}>{issue.title}</Text>
         <Text style={styles.status}>{formatLabel(issue.status)}</Text>
       </View>
       <Text style={styles.description}>{issue.description}</Text>
-      <Text style={styles.category}>{formatLabel(issue.category)}</Text>
       <Text style={styles.location}>
         {[issue.ward_name, issue.constituency_name, issue.address].filter(Boolean).join(" • ") || "Location pending"}
       </Text>
-      <View style={styles.metaRow}>
-        <Text style={styles.metaText}>{formatRelativeTime(issue.created_at)}</Text>
-        <Text style={styles.metaText}>{issue.upvote_count} upvotes</Text>
-        <Text style={styles.metaText}>{issue.comment_count} comments</Text>
-        <Text style={styles.metaText}>{issue.verification_count} verifications</Text>
+      <View style={styles.actionsRow}>
+        <View style={styles.actionStat}>
+          <Triangle size={14} color={colors.clay} strokeWidth={2.2} fill={colors.clay} />
+          <Text style={styles.actionStatText}>{issue.upvote_count}</Text>
+        </View>
+        <View style={styles.actionStat}>
+          <MessageCircle size={14} color={colors.slate600} strokeWidth={2.2} />
+          <Text style={styles.actionStatText}>{issue.comment_count}</Text>
+        </View>
+        <View style={styles.actionStat}>
+          <ShieldCheck size={14} color={colors.civic} strokeWidth={2.2} />
+          <Text style={styles.actionStatText}>{issue.verification_count}</Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -34,58 +50,83 @@ export function IssueCard({ issue, onPress }: Props) {
 const styles = StyleSheet.create({
   card: {
     marginBottom: 12,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: colors.white,
-    padding: 16,
-    shadowColor: "#000000",
-    shadowOpacity: 0.08,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 10,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: colors.slate200,
+    padding: 14,
+    overflow: "hidden",
+  },
+  metaHeader: {
+    marginBottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  communityText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  metaDot: {
+    fontSize: 12,
+    color: colors.slate500,
+  },
+  previewImage: {
+    height: 172,
+    marginHorizontal: -14,
+    marginBottom: 12,
+    backgroundColor: colors.slate200,
   },
   header: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 12,
   },
   title: {
     flex: 1,
-    fontSize: 18,
-    fontWeight: "600",
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: "700",
     color: colors.ink,
   },
   status: {
     borderRadius: 999,
-    backgroundColor: colors.civicTint,
-    color: colors.civic,
-    fontSize: 12,
+    backgroundColor: colors.paper,
+    color: colors.slate600,
+    fontSize: 11,
+    fontWeight: "700",
     textTransform: "uppercase",
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   description: {
     marginTop: 8,
     fontSize: 14,
-    color: colors.slate600,
-  },
-  category: {
-    marginTop: 12,
-    fontSize: 12,
-    color: colors.clay,
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
+    lineHeight: 21,
+    color: colors.slate700,
   },
   location: {
     marginTop: 8,
     fontSize: 13,
     color: colors.slate600,
   },
-  metaRow: {
+  actionsRow: {
     marginTop: 12,
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
+    alignItems: "center",
+    gap: 16,
+  },
+  actionStat: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  actionStatText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.slate600,
   },
   metaText: {
     fontSize: 12,
