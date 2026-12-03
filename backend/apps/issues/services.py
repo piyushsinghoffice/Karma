@@ -7,6 +7,7 @@ from django.db import transaction
 
 from apps.issues.constants import IssueEventType, IssueSeverity, IssueStatus
 from apps.issues.models import Issue, IssueEvent, IssueImage
+from apps.issues.tasks import enqueue_image_privacy_scrub
 from apps.reputation.constants import ReputationEventType
 from apps.analytics.tasks import enqueue_analytics_refresh
 from services.geospatial.utils import resolve_administrative_area
@@ -56,7 +57,10 @@ def create_issue(
         duplicate_of=duplicate_of,
     )
     for image in images:
-        IssueImage.objects.create(issue=issue, image=image)
+        image_record = IssueImage.objects.create(issue=issue, image=image)
+        transaction.on_commit(
+            lambda image_record=image_record: enqueue_image_privacy_scrub(image_record)
+        )
     issue.community_confidence = calculate_community_confidence(
         reporter_karma=reporter.civic_karma,
         image_count=len(images),
